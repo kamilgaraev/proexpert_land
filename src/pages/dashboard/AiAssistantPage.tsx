@@ -12,6 +12,7 @@ import { readPendingAssistantRequests, updatePendingAssistantRequest, type Pendi
 import { AuthContext } from '@/contexts/AuthContext';
 import { useCanAccess } from '@/hooks/usePermissions';
 import { aiAssistantService, AssistantApiError, createAiAssistantRequestId } from '@/services/aiAssistantService';
+import { DOCUMENT_CELL_PREVIEW_KIND } from '@/services/assistantDocumentCellPreview';
 import getEcho from '@/services/echo';
 import { knowledgeArticlePath } from '@/utils/knowledgeArticleRoutes';
 import type { AiAssistantAction, AiAssistantActionPreview, AiAssistantArtifact, AiAssistantAttachment, AiAssistantChatInput, AiAssistantChatResult, AiAssistantConversation, AiAssistantCreditsBalance, AiAssistantInterimResult, AiAssistantMemory, AiAssistantMessage, AiAssistantOutcome, AiAssistantPaginationMeta, AiAssistantParticipant, AiAssistantProgress, AiAssistantQuote, AiAssistantRequestStatus, AiAssistantSource, AiAssistantUsage } from '@/types/aiAssistant';
@@ -92,6 +93,7 @@ const billingReasonLabels = new Map([
   ['no_model_usage', 'Запрос обработан без вызова модели.'],
 ]);
 const unsupportedRevealTypes = new Set(['warehouse_balance', 'design_ifc_model_element', 'schedule_task', 'estimate_item']);
+const maxSourcePreviewIndex = 31;
 
 function hasTurnSources(metadata: AiAssistantMessage['metadata']): boolean {
   return (metadata?.decision_contract === 2 || metadata?.decision_contract === 3) && !!metadata.source_refs?.length;
@@ -115,7 +117,8 @@ function AssistantResultDetails({ metadata }: { metadata: AiAssistantMessage['me
     || (metadata.validation_status === 'partial' && canonicalSources);
   const articleLinks = canLinkArticle && Array.isArray(metadata.source_refs)
     ? metadata.source_refs.flatMap((source) => {
-      if (source?.source_type !== 'knowledge' || source.entity_type !== 'knowledge_article' || typeof source.display_label !== 'string') return [];
+      if (source?.preview_kind === DOCUMENT_CELL_PREVIEW_KIND || source?.source_type !== 'knowledge'
+        || source.entity_type !== 'knowledge_article' || typeof source.display_label !== 'string') return [];
       const label = source.display_label.trim();
       const path = knowledgeArticlePath(source.navigation?.url);
       return label && path ? [{ label, path }] : [];
@@ -686,10 +689,13 @@ const AiAssistantPage = () => {
           if (!source || source.source_type === 'knowledge' || source.entity_type === 'knowledge_article') return null;
           const published = index < (item.metadata?.source_refs?.length ?? 0);
           const decisionContract = item.role === 'assistant' ? item.metadata?.decision_contract : undefined;
-          if (conversation && published && isDocumentCitation(source, item.metadata?.source_refs_version, decisionContract)) {
+          const allowDocumentCell = published && index <= maxSourcePreviewIndex && decisionContract === 3 && item.metadata
+            && !Object.prototype.hasOwnProperty.call(item.metadata, 'source_refs_version');
+          if (conversation && published && isDocumentCitation(source, item.metadata?.source_refs_version, decisionContract, allowDocumentCell)) {
             return <AiAssistantCitation key={index} conversationId={conversation.id} messageId={item.id} sourceIndex={index}
-              source={source} version={item.metadata?.source_refs_version} decisionContract={decisionContract} />;
+              source={source} version={item.metadata?.source_refs_version} decisionContract={decisionContract} allowDocumentCell={allowDocumentCell} />;
           }
+          if (source.preview_kind === DOCUMENT_CELL_PREVIEW_KIND) return null;
           const sourceUrl = source.navigation?.url ?? source.url;
           const reportUrl = sourceUrl?.includes('/api/v1/ai-assistant/reports/') ? sourceUrl : undefined;
           const href = reportUrl ? undefined : assistantSourceUrl(sourceUrl, assistantSourceProjectId(source));

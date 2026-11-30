@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AiAssistantPage, { assistantSourceUrl, assistantUnits } from './AiAssistantPage';
@@ -7,7 +7,7 @@ import getEcho from '@/services/echo';
 import { createAiAssistantRequestId } from '@/services/aiAssistantService';
 import type { AiAssistantProgress } from '@/types/aiAssistant';
 import { AuthContext, type AuthContextType } from '@/contexts/AuthContext';
-import type { AiAssistantMessage, AiAssistantTypedFactsLocator } from '@/types/aiAssistant';
+import type { AiAssistantDocumentCellPreview, AiAssistantMessage, AiAssistantSource, AiAssistantTypedFactsLocator } from '@/types/aiAssistant';
 vi.mock('./AiAssistantCoveragePanel', () => ({ default: () => null }));
 vi.mock('@/hooks/usePermissions', () => ({ useCanAccess: () => false }));
 vi.mock('@/contexts/AuthContext', async () => ({ AuthContext: (await import('react')).createContext({ user: { id: 7, current_organization_id: 44 } }) }));
@@ -289,6 +289,52 @@ describe('AiAssistantPage', () => {
     fireEvent.click(buttons[0]);
     expect(await screen.findByText('Подтверждённый текст')).toBeInTheDocument();
     expect(aiAssistantService.getSourcePreview).toHaveBeenCalledWith('11', '22', 1, expect.any(AbortSignal));
+  });
+  it('opens only the published V3 XLSX slot and keeps an unavailable cell safe to retry', async () => {
+    const source = {
+      entity_type: 'assistant_document', entity_id: 159, project_id: 52, document_id: 159, unit_id: 4,
+      chunk_id: 219753, chunk_index: 0, preview_kind: 'source_document_cell_preview', display_label: 'Ведомость!B12',
+    } as const;
+    const preview = {
+      message_id: '22', source_index: 2, source, kind: 'source_document_cell_preview', title: 'Примечание',
+      cell: { address: { sheet: 'Ведомость', cell: 'B12' }, value: { kind: 'text', value: '<b>0</b>' }, label: 'Примечание', unit: null },
+    } satisfies AiAssistantDocumentCellPreview;
+    const emptySourceSlot = [] as unknown as AiAssistantSource;
+    vi.mocked(aiAssistantService.getHistory).mockResolvedValue({ items: [
+      { id: '22', role: 'assistant', content: 'Ответ', metadata: {
+        decision_contract: 3, source_refs: [emptySourceSlot, { entity_type: 'project', entity_id: 52 }, source],
+        rag_context: { sources: [source] }, entity_references: [source],
+      } },
+      { id: '23', role: 'assistant', content: 'Архивный ответ', metadata: {
+        decision_contract: 3, source_refs_version: 'ordinary-publication-locator/1', source_refs: [source],
+      } },
+      { id: '24', role: 'assistant', content: 'Неполный ответ', metadata: {
+        decision_contract: 3, source_refs: [{ ...source, document_id: 160, title: 'Лишний отчёт',
+          navigation: { url: '/api/v1/ai-assistant/reports/fixture/download' },
+        }],
+      } },
+    ], meta: null });
+    const getSourcePreview = vi.mocked(aiAssistantService.getSourcePreview);
+    getSourcePreview.mockRejectedValueOnce(new Error('Недоступно')).mockResolvedValueOnce(preview);
+    render(<AiAssistantPage />);
+    await selectFirst();
+    const buttons = await screen.findAllByRole('button', { name: 'Открыть источник' });
+    expect(buttons).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Скачать отчёт: Лишний отчёт' })).not.toBeInTheDocument();
+    expect(getSourcePreview).not.toHaveBeenCalled();
+    fireEvent.click(buttons[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Источник недоступен');
+    expect(screen.queryByText(preview.cell.value.value)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+    expect(await screen.findByText(preview.cell.value.value)).toBeInTheDocument();
+    const region = within(screen.getByRole('region', { name: 'Ячейка источника' }));
+    expect(region.getByText('Ведомость')).toBeInTheDocument();
+    expect(region.getByText('B12')).toBeInTheDocument();
+    expect(region.getByRole('heading', { name: 'Примечание' })).toBeInTheDocument();
+    expect(region.queryByText('Единица измерения')).not.toBeInTheDocument();
+    expect(getSourcePreview).toHaveBeenCalledTimes(2);
+    expect(getSourcePreview).toHaveBeenNthCalledWith(1, '11', '22', 2, expect.any(AbortSignal), source);
+    expect(getSourcePreview).toHaveBeenNthCalledWith(2, '11', '22', 2, expect.any(AbortSignal), source);
   });
   it('shows usage statistics and the shared wallet balance without a request quota', async () => {
     render(<AiAssistantPage />);
