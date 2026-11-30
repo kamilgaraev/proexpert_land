@@ -787,7 +787,7 @@ describe('AiAssistantPage', () => {
     render(<AiAssistantPage />); await selectFirst();
     expect(screen.queryByLabelText('Подробность ответа')).not.toBeInTheDocument();
     await quoteQuestion('Мой вопрос');
-    const input = { conversation_id: '11', message: 'Мой вопрос', allow_actions: false, context: {} };
+    const input = { conversation_id: '11', message: 'Мой вопрос', allow_actions: false, context: {}, supported_source_previews: ['source_document_cell_preview'] };
     expect(aiAssistantService.getQuote).toHaveBeenNthCalledWith(1, { ...input, request_id: 'previous-request' });
     expect(aiAssistantService.chat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить и отправить' }));
@@ -843,7 +843,7 @@ describe('AiAssistantPage', () => {
     expect(screen.getByRole('button', { name: 'Рассчитать стоимость' })).toBeEnabled();
   });
 
-  it('resends an unaccepted request with the same quote and refreshes chat titles and order', async () => {
+  it('resends an unaccepted request with the same quote and preview capability, then refreshes chat titles and order', async () => {
     vi.mocked(aiAssistantService.chat).mockRejectedValueOnce(new TypeError('Network error'))
       .mockResolvedValueOnce({ request_id: 'uuid-request', conversation_id: '11', message: { id: 'retry-answer', role: 'assistant', content: 'Повтор принят' }, credit_usage: {} });
     vi.mocked(aiAssistantService.getRequest).mockResolvedValueOnce({ request_id: 'uuid-request', conversation_id: null, status: 'not_submitted', stage: 'not_submitted' });
@@ -853,9 +853,14 @@ describe('AiAssistantPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Рассчитать стоимость' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Подтвердить и отправить' }));
     expect(await screen.findByText('Повтор принят')).toBeInTheDocument();
-    expect(aiAssistantService.chat).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(aiAssistantService.chat).mock.calls[1][0]).toEqual(vi.mocked(aiAssistantService.chat).mock.calls[0][0]);
     expect(aiAssistantService.getQuote).toHaveBeenCalledTimes(1);
+    const [quoted] = vi.mocked(aiAssistantService.getQuote).mock.calls[0];
+    expect(quoted).toMatchObject({ request_id: 'uuid-request', supported_source_previews: ['source_document_cell_preview'] });
+    expect(aiAssistantService.getRequest).toHaveBeenCalledWith(quoted.request_id, expect.any(AbortSignal));
+    expect(vi.mocked(aiAssistantService.chat).mock.calls.map(([input]) => input)).toEqual([
+      { ...quoted, quote_id: 'quote' },
+      { ...quoted, quote_id: 'quote' },
+    ]);
     await screen.findByRole('button', { name: 'Название после ответа' });
     const buttons = screen.getAllByRole('button');
     expect(buttons.indexOf(screen.getByRole('button', { name: 'Второй' }))).toBeLessThan(buttons.indexOf(screen.getByRole('button', { name: 'Название после ответа' })));

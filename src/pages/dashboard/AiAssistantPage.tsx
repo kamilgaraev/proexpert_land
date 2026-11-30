@@ -372,7 +372,15 @@ const AiAssistantPage = () => {
       if (!conversation || !canEdit || pausedRequest || (!question.trim() && readyAttachments.length === 0) || attachments.some((item) => !item.metadata || item.error)) return;
       const snapshot = assistantTypedFactsSnapshot(typedFacts.current, scope, Date.now());
       const receipt = typedFacts.current.receipt;
-      const input: AiAssistantChatInput = { conversation_id: conversation.id, message: question.trim() || 'Проанализируй прикреплённое изображение.', request_id: createAiAssistantRequestId(), allow_actions: allowActions, context: snapshot.context, ...(readyAttachments.length ? { attachment_ids: readyAttachments.map((item) => item.metadata!.id) } : {}) };
+      const input: AiAssistantChatInput = {
+        conversation_id: conversation.id,
+        message: question.trim() || 'Проанализируй прикреплённое изображение.',
+        request_id: createAiAssistantRequestId(),
+        allow_actions: allowActions,
+        context: snapshot.context,
+        supported_source_previews: ['source_document_cell_preview'],
+        ...(readyAttachments.length ? { attachment_ids: readyAttachments.map((item) => item.metadata!.id) } : {}),
+      };
       const version = epoch.current;
       const quote = await aiAssistantService.getQuote(input);
       if (!current(version)) return;

@@ -135,23 +135,29 @@ describe('aiAssistantService', () => {
       await expect(aiAssistantService.getKnowledgeArticle('invite-admin')).rejects.toMatchObject({ status: 404 });
     });
 
-    it('uses the Auto request without a profile and keeps the public v1 transport contract', async () => {
+    it.each([
+      { form: 'legacy', sourcePreviews: {} },
+      { form: 'with XLSX preview', sourcePreviews: { supported_source_previews: ['source_document_cell_preview'] as const } },
+    ])('keeps the $form Auto transport on v1 when retrying a known quote', async ({ sourcePreviews }) => {
+      const quotedInput: AiAssistantChatInput = { ...input, ...sourcePreviews };
       const state = { request_id: input.request_id, conversation_id: 11, status: 'running', stage: 'queued' };
+      let attempts = 0;
       server.use(
         http.post(`${baseUrl}/credits/quote`, async ({ request }) => {
-          expect(await request.json()).toEqual({ ...input, contract_version: 1, ...capabilities });
+          expect(await request.json()).toEqual({ ...quotedInput, contract_version: 1, ...capabilities });
           expect(request.headers.has('x-most-assistant-contract')).toBe(false);
           return HttpResponse.json({ success: true, data: { quote_id: 'quote' } });
         }),
         http.post(`${baseUrl}/chat`, async ({ request }) => {
-          expect(await request.json()).toEqual({ ...input, quote_id: 'quote', async: true, contract_version: 1, ...capabilities });
+          expect(await request.json()).toEqual({ ...quotedInput, quote_id: 'quote', async: true, contract_version: 1, ...capabilities });
           expect(request.headers.has('x-most-assistant-contract')).toBe(false);
-          return HttpResponse.json({ success: true, data: state }, { status: 202 });
+          attempts += 1;
+          return attempts === 1 ? HttpResponse.error() : HttpResponse.json({ success: true, data: state }, { status: 202 });
         }),
         http.get(`${baseUrl}/requests/${input.request_id}`, ({ request }) => {
           expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({ contract_version: '1' });
           expect(request.headers.has('x-most-assistant-contract')).toBe(false);
-          return HttpResponse.json({ success: true, data: state });
+          return HttpResponse.json({ success: true, data: { request_id: input.request_id, conversation_id: null, status: 'not_submitted' } });
         }),
         http.post(`${baseUrl}/requests/${input.request_id}/cancel`, async ({ request }) => {
           expect(await request.json()).toEqual({ contract_version: 1 });
@@ -160,14 +166,15 @@ describe('aiAssistantService', () => {
         }),
       );
 
-      const quote = await aiAssistantService.getQuote(input);
+      const quote = await aiAssistantService.getQuote(quotedInput);
       expect(quote.quote_id).toBe('quote');
-      await expect(aiAssistantService.chat({ ...input, quote_id: quote.quote_id })).resolves.toMatchObject({
+      const chatInput = { ...quotedInput, quote_id: quote.quote_id };
+      await expect(aiAssistantService.chat(chatInput)).rejects.toThrow(TypeError);
+      await expect(aiAssistantService.getRequest(input.request_id)).resolves.toMatchObject({ status: 'not_submitted' });
+      await expect(aiAssistantService.chat(chatInput)).resolves.toMatchObject({
         ...state, conversation_id: '11', interim_result: null,
       });
-      await expect(aiAssistantService.getRequest(input.request_id)).resolves.toMatchObject({
-        ...state, conversation_id: '11', interim_result: null,
-      });
+      expect(attempts).toBe(2);
       await expect(aiAssistantService.cancelRequest(input.request_id)).resolves.toMatchObject({ status: 'cancelled' });
     });
 

@@ -53,7 +53,15 @@ export interface AiAssistantCreditsBalance { included_minor: number; purchased_m
 export interface AiAssistantUsage { billing_contract_version?: number; limiting_resource?: string; usage_kind?: string; monthly_limit: number | null; used: number; remaining: number | null; percentage_used: number | null; tokens_used?: number; cost_rub?: number }
 export interface AiAssistantCreditUsage { charged_minor?: number | string | null; reserved_minor?: number | string | null; available_after_minor?: number | string | null; charging_enabled?: boolean }
 export interface AiAssistantQuote { quote_id: string; min_units_minor: number; max_units_minor: number; expires_at: string; price_version: string }
-export interface AiAssistantChatInput { conversation_id: string; message: string; request_id: string; allow_actions: boolean; context: Record<string, unknown> & { typed_facts?: AiAssistantTypedFactsLocator }; attachment_ids?: string[] }
+export interface AiAssistantChatInput {
+  conversation_id: string;
+  message: string;
+  request_id: string;
+  allow_actions: boolean;
+  context: Record<string, unknown> & { typed_facts?: AiAssistantTypedFactsLocator };
+  attachment_ids?: string[];
+  supported_source_previews?: readonly ['source_document_cell_preview'];
+}
 export interface AiAssistantActionPreview { title: string; description?: string; action: { id: string }; preview_token: string; expires_at: string; before?: unknown; after?: unknown; warnings?: string[]; executable?: boolean }
 export type AiAssistantProgressCode = 'rag_search' | 'estimates' | 'warehouse' | 'projects' | 'contracts' | 'procurement' | 'schedule' | 'work_volumes' | 'materials' | 'reports' | 'financial_data' | 'record_check' | 'composing' | 'estimate_position_search' | 'estimate_position_read';
 export type AiAssistantProgressState = 'started' | 'completed' | 'failed';
