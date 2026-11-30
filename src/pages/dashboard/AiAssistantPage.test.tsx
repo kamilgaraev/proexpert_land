@@ -348,7 +348,7 @@ describe('AiAssistantPage', () => {
   it('explains shadow billing and hides credit purchase', async () => {
     vi.mocked(aiAssistantService.getBalance).mockResolvedValue({ included_minor: 500000, purchased_minor: 0, available_minor: 500000, reserved_minor: 0, total_minor: 500000, packs: [{ id: 'ai-credits-1000', units_minor: 100000, amount_minor: 50000 }], charging_enabled: false, billing_mode: 'shadow', can_purchase: false, can_manage_billing: true, pack_purchase_enabled: false });
     render(<AiAssistantPage />);
-    expect(await screen.findByText(/Тестовый режим: списания выключены/)).toBeInTheDocument();
+    expect(await screen.findByText(/Списания выключены/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /ед\. · .* ₽/ })).not.toBeInTheDocument();
   });
 
