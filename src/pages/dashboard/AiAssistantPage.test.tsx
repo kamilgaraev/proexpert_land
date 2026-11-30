@@ -426,6 +426,78 @@ describe('AiAssistantPage', () => {
     expect(aiAssistantService.chat).not.toHaveBeenCalled();
   });
 
+  it('recovers a mixed terminal answer with project fallback and indexed DOCX preview', async () => {
+    const requestId = 'ad289156-cd52-4e39-9af2-369e7d92b4e1';
+    const content = 'Итог сохранённой редакции проверен.';
+    const excerpt = 'Контрольный фрагмент учебного протокола.';
+    const revision = {
+      entity_type: 'estimate_version', source_type: 'estimate', entity_id: 61, estimate_revision_id: 61,
+      project_id: 52, estimate_id: 18, estimate_version_number: 2, organization_id: 44,
+      estimate_turn_projection: 'estimate_turn_measure_v1', estimate_measure: 'estimate_total_with_vat',
+      content_scope: 'structured', display_label: 'Редакция 2',
+      navigation: { url: '/projects/52/estimates/18/versions' },
+    };
+    const ordinary = {
+      entity_type: 'project', source_type: 'project', entity_id: 53, project_id: 53,
+      display_label: 'Учебный объект', navigation: { url: '/projects/53' },
+    };
+    const docxLocator = {
+      entity_type: 'assistant_document', entity_id: 159, project_id: 52, document_id: 159,
+      unit_id: 4, chunk_id: 219753, chunk_index: 0,
+    };
+    const docx = {
+      ...docxLocator, source_type: 'file_document', source_id: 27, organization_id: 44,
+      content_scope: 'unstructured', preview_kind: 'source_chunk_preview' as const,
+      display_label: 'Учебный протокол DOCX',
+    };
+    const message: AiAssistantMessage = {
+      id: '22', role: 'assistant', content,
+      metadata: {
+        contract_version: 1, decision_contract: 3, source_refs: [revision, ordinary, docx],
+        presentation: { version: 1, blocks: [{
+          id: 'revision-total', type: 'table', source_refs: [0], data: {
+            columns: [{ key: 'amount', label: 'Итого' }],
+            rows: [{ id: '2', cells: { amount: { kind: 'decimal', value: '1234567890123456789.70', currency: 'RUB', vat: 'included' } } }],
+          },
+        }] },
+      },
+    };
+    vi.mocked(aiAssistantService.getHistory).mockResolvedValueOnce({
+      items: [],
+      meta: { current_page: 1, last_page: 1, per_page: 30, total: 0,
+        active_request: { request_id: requestId, conversation_id: '11', status: 'running', stage: 'queued' } },
+    });
+    vi.mocked(aiAssistantService.getRequest).mockResolvedValueOnce({
+      request_id: requestId, conversation_id: '11', status: 'completed', stage: 'completed',
+      response: { request_id: requestId, conversation_id: '11', message, credit_usage: {} },
+    });
+    vi.mocked(aiAssistantService.getSourcePreview).mockResolvedValueOnce({
+      message_id: '22', source_index: 2, source: docxLocator,
+      kind: 'source_chunk_preview', title: 'Учебный протокол', content: excerpt,
+      content_range: { offset: 0, length: excerpt.length, total_length: excerpt.length, truncated: false },
+    });
+
+    render(<AiAssistantPage />);
+    await selectFirst();
+    expect(await screen.findByText(content)).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '1234567890123456789,70 RUB с НДС' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть проект: Редакция 2' }))
+      .toHaveAttribute('href', `${window.location.origin}/dashboard/projects/52`);
+    expect(screen.getByRole('link', { name: 'Открыть проект: Учебный объект' }))
+      .toHaveAttribute('href', `${window.location.origin}/dashboard/projects/53`);
+    expect(aiAssistantService.getRequest).toHaveBeenCalledWith(requestId, expect.any(AbortSignal));
+    expect(aiAssistantService.getSourcePreview).not.toHaveBeenCalled();
+
+    const previews = screen.getAllByRole('button', { name: 'Открыть источник' });
+    expect(previews).toHaveLength(1);
+    fireEvent.click(previews[0]);
+    expect(await screen.findByText(excerpt)).toBeInTheDocument();
+    expect(aiAssistantService.getSourcePreview).toHaveBeenCalledWith('11', '22', 2, expect.any(AbortSignal));
+    expect(aiAssistantService.getSourcePreview).toHaveBeenCalledTimes(1);
+    expect(aiAssistantService.getQuote).not.toHaveBeenCalled();
+    expect(aiAssistantService.chat).not.toHaveBeenCalled();
+  });
+
   it.each(['same chat', 'another chat', 'another organization'] as const)('refreshes the wallet after recovery and guards late responses in %s', async (destination) => {
     const originalWallet = { included_minor: 500000, purchased_minor: 0, available_minor: 500000, reserved_minor: 0, total_minor: 500000, packs: [], charging_enabled: false };
     const freshBalance = deferred<Awaited<ReturnType<typeof aiAssistantService.getBalance>>>();
