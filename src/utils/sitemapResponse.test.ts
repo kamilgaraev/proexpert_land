@@ -49,7 +49,7 @@ describe("sitemap availability", () => {
     ["malformed article envelope", { success: true }, 200],
     ["explicit API rejection", { success: false, data: [] }, 200],
   ])(
-    "does not publish a partial sitemap on %s",
+    "publishes the static sitemap on %s",
     async (_label, body, status) => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const response = makeResponse();
@@ -57,19 +57,21 @@ describe("sitemap availability", () => {
         fetchImpl: jsonFetch(body, status),
       });
       expect(response.writeHead).toHaveBeenCalledWith(
-        503,
+        200,
         expect.objectContaining({
-          "Cache-Control": "no-store",
-          "Retry-After": "300",
+          "Content-Type": "application/xml; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
         }),
       );
-      expect(response.end).not.toHaveBeenCalledWith(
-        expect.stringContaining("<urlset"),
-      );
+      expect(response.end).toHaveBeenCalledOnce();
+      const xml = response.end.mock.calls[0][0];
+      expect(xml).toContain("<urlset");
+      expect(xml).toContain("/solutions</loc>");
+      expect(xml).not.toMatch(/\/blog\/[^<]+<\/loc>/);
     },
   );
 
-  it("returns a retryable response when the API connection fails", async () => {
+  it("serves static routes with the shorter cache when the API connection fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const response = makeResponse();
     await respondWithSitemap(response, {
@@ -77,8 +79,11 @@ describe("sitemap availability", () => {
         .fn<typeof fetch>()
         .mockRejectedValue(new TypeError("network unavailable")),
     });
-    expect(response.writeHead.mock.calls[0][0]).toBe(503);
-    expect(response.end).toHaveBeenCalledTimes(1);
+    expect(response.writeHead).toHaveBeenCalledWith(
+      200,
+      expect.objectContaining({ "Cache-Control": "public, max-age=300" }),
+    );
+    expect(response.end).toHaveBeenCalledWith(expect.stringContaining("/solutions</loc>"));
   });
 
   it("accepts an explicitly empty published article list", async () => {
@@ -86,7 +91,10 @@ describe("sitemap availability", () => {
     await respondWithSitemap(response, {
       fetchImpl: jsonFetch({ success: true, data: [] }),
     });
-    expect(response.writeHead.mock.calls[0][0]).toBe(200);
+    expect(response.writeHead).toHaveBeenCalledWith(
+      200,
+      expect.objectContaining({ "Cache-Control": expect.stringContaining("max-age=900") }),
+    );
     expect(response.end.mock.calls[0][0]).toContain("<urlset");
   });
 });

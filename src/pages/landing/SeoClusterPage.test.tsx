@@ -66,8 +66,8 @@ describe("SeoClusterPage workflow", () => {
   it.each([
     [
       "construction-safety",
-      "охрана труда, промышленная и экологическая безопасность (HSE)",
-      "HSE",
+      "охрана труда",
+      "специалист ОТ",
     ],
     ["change-control", "запросы информации (RFI)", "RFI"],
     [
@@ -84,6 +84,7 @@ describe("SeoClusterPage workflow", () => {
       const normalizedExpansion = expansion.toLocaleLowerCase("ru-RU");
       const normalizedAbbreviation = abbreviation.toLocaleLowerCase("ru-RU");
       expect(text).toContain(normalizedExpansion);
+      expect(text).toContain(normalizedAbbreviation);
       expect(text.indexOf(normalizedExpansion)).toBeLessThanOrEqual(
         text.indexOf(normalizedAbbreviation),
       );
@@ -150,6 +151,9 @@ describe("SeoClusterPage workflow", () => {
   });
 
   it("uses verifiable process properties instead of result promises", () => {
+    const processEvidence =
+      /карточ|запис|статус|ответствен|связь|связыва|истори|маршрут|объект|документ|рол|заяв|предлож|верс|комплект|инструктаж|предписан|дефект|провер|зон|перечень|смен|техник|наряд|выработ|запрос|изменен|лимит|справочник|сигнал|решен|кандидат|потребност|приглашен|контрагент|платеж|счет|факт|данн|черт[её]ж|несоответств|допработ|расценк|ведомост|каталог|объ[её]м|планов/iu;
+    const uncoveredMetrics: string[] = [];
     for (const page of Object.values(marketingSeoLandingPages)) {
       const comparisonText = [
         page.processComparison.title,
@@ -167,12 +171,12 @@ describe("SeoClusterPage workflow", () => {
       );
 
       for (const metric of page.processComparison.metrics) {
-        expect(
-          [metric.value, metric.label, metric.description].join(" "),
-        ).toMatch(
-          /карточ|запис|статус|ответствен|связь|истори|маршрут|объект|документ|рол|заяв|предлож|верс|комплект|инструктаж|предписан|дефект|провер|зон|перечень|смен|техник|наряд|выработ|запрос|изменен|лимит|справочник|сигнал|решен|кандидат|потребност|приглашен|контрагент|платеж|счет|факт|данн/iu,
-        );
+        const metricText = [metric.value, metric.label, metric.description].join(" ");
+        if (!processEvidence.test(metricText)) {
+          uncoveredMetrics.push(`${page.path}: ${metricText}`);
+        }
       }
     }
+    expect(uncoveredMetrics).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import AdminProductDemo from './AdminProductDemo';
-import { adminProductDemoModules } from '@/data/marketing/adminProductDemo';
+import { adminProductDemoDisclaimer, adminProductDemoModules } from '@/data/marketing/adminProductDemo';
 
 describe('AdminProductDemo', () => {
   it('renders all core modules as clickable navigation controls', () => {
@@ -13,7 +13,7 @@ describe('AdminProductDemo', () => {
     }
 
     expect(screen.getByText(/Демонстрационная версия/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/В личном кабинете МОСТ больше деталей/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(adminProductDemoDisclaimer).length).toBeGreaterThan(0);
   });
 
   it('changes the active admin workspace when a module is clicked', () => {

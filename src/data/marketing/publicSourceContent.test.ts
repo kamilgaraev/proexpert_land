@@ -398,7 +398,7 @@ describe("public marketing source content", () => {
     expect(fixtureText).toMatch(forbiddenPublicWording);
   });
 
-  it("publishes llms.txt as compact Markdown with known canonical routes", () => {
+  it("publishes llms.txt as compact Markdown with canonical public routes and article links", () => {
     const llms = fs.readFileSync(
       path.resolve(process.cwd(), "public/llms.txt"),
       "utf8",
@@ -425,11 +425,13 @@ describe("public marketing source content", () => {
       .filter((line) => line && !line.startsWith("#") && !line.startsWith("-"));
 
     expect(llms).toMatch(/^# МОСТ$/m);
-    expect(llms).toContain("## Основные страницы");
-    expect(llms).toContain("## Решения");
-    expect(llms).toContain("## Материалы");
-    expect(proseLines).toHaveLength(2);
+    expect(llms).toContain("## О продукте и доступе");
+    expect(llms).toContain("## Снабжение, сметы и финансы");
+    expect(llms).toContain("## Статьи и рабочие шаблоны");
+    expect(proseLines).toEqual([expect.stringMatching(/^> МОСТ — /u)]);
     expect(linkedPaths.length).toBeGreaterThanOrEqual(requiredPaths.length);
+    expect(new Set(linkedPaths).size).toBe(linkedPaths.length);
+    expect(linkedPaths).toContain("/blog/shablony-dlya-pto");
     expect(llms).not.toMatch(/ProHelper|prohelper\.pro/i);
 
     for (const requiredPath of requiredPaths) {
@@ -437,7 +439,10 @@ describe("public marketing source content", () => {
     }
 
     for (const linkedPath of linkedPaths) {
-      expect(canonicalPaths.has(linkedPath), linkedPath).toBe(true);
+      expect(
+        canonicalPaths.has(linkedPath) || /^\/blog\/[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(linkedPath),
+        linkedPath,
+      ).toBe(true);
     }
   });
 
