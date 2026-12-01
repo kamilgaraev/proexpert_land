@@ -4,7 +4,8 @@ import { aiAssistantRenderer } from '@/utils/aiAssistantRenderer';
 import { encodeKnowledgeArticleSlug, isKnowledgeArticleSlug } from '@/utils/knowledgeArticleRoutes';
 import type { KnowledgeArticleDetail } from '@/types/knowledgeHub';
 import type { OrganizationTeamPage } from '@/types/organization-team';
-import type { AiAssistantAction, AiAssistantActionPreview, AiAssistantAttachment, AiAssistantChatInput, AiAssistantChatResult, AiAssistantChatSubmission, AiAssistantRequestAccepted, AiAssistantRequestTerminated, AiAssistantConversation, AiAssistantCreditsBalance, AiAssistantMemory, AiAssistantMessage, AiAssistantPaginationMeta, AiAssistantParticipant, AiAssistantQuote, AiAssistantRequestStatus, AiAssistantProgress, AiAssistantProgressCode, AiAssistantInterimResult, AiAssistantDocumentSettings, AiAssistantRagStatus, AiAssistantUsage, AiAssistantSourcePreview } from '@/types/aiAssistant';
+import type { AiAssistantAction, AiAssistantActionPreview, AiAssistantAttachment, AiAssistantChatInput, AiAssistantChatResult, AiAssistantChatSubmission, AiAssistantRequestAccepted, AiAssistantRequestTerminated, AiAssistantConversation, AiAssistantCreditsBalance, AiAssistantMemory, AiAssistantMessage, AiAssistantPaginationMeta, AiAssistantParticipant, AiAssistantQuote, AiAssistantRequestStatus, AiAssistantProgress, AiAssistantProgressCode, AiAssistantInterimResult, AiAssistantDocumentSettings, AiAssistantRagStatus, AiAssistantUsage, AiAssistantDocumentCellSource, AiAssistantSourceChunkPreview, AiAssistantSourcePreview } from '@/types/aiAssistant';
+import { DOCUMENT_CELL_PREVIEW_KIND, readDocumentCellPreview } from './assistantDocumentCellPreview';
 
 type LandingResponse<T> = { success: boolean; message?: string; data: T; meta?: AiAssistantPaginationMeta };
 const assistantBaseUrl = API_URL.replace(/\/landing$/, '') + '/ai-assistant';
@@ -24,7 +25,9 @@ const normalizeMessage = (item: AiAssistantMessage): AiAssistantMessage => {
     ...message,
     metadata: {
       ...(item.presentation !== undefined && { presentation: item.presentation }),
-      ...(item.source_refs?.length && { source_refs: item.source_refs }),
+      ...(item.source_refs?.length && !item.metadata?.source_refs && {
+        source_refs: item.source_refs.map((source) => source?.preview_kind === DOCUMENT_CELL_PREVIEW_KIND ? {} : source),
+      }),
       ...item.metadata,
     },
   };
@@ -143,7 +146,18 @@ export const aiAssistantService = {
   ),
   createConversation: async (title?: string, signal?: AbortSignal) => normalizeConversation((await request<AiAssistantConversation>('/conversations', post({ title }, signal))).data),
   deleteConversation: async (id: string) => { await request<null>(`/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
-  getSourcePreview: async (conversationId: string, messageId: string, sourceIndex: number, signal?: AbortSignal) => (await request<AiAssistantSourcePreview>(`/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/sources/${sourceIndex}`, { signal })).data,
+  getSourcePreview: async (conversationId: string, messageId: string, sourceIndex: number, signal?: AbortSignal, cellSource?: AiAssistantDocumentCellSource): Promise<AiAssistantSourcePreview> => {
+    const path = `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/sources/${sourceIndex}`;
+    if (cellSource) {
+      const { data } = await request<unknown>(path, { signal });
+      return readDocumentCellPreview(data, messageId, sourceIndex, cellSource);
+    }
+    const { data } = await request<AiAssistantSourceChunkPreview>(path, { signal });
+    if (data?.kind !== 'source_chunk_preview' || Object.prototype.hasOwnProperty.call(data, 'cell')) {
+      throw new Error('Не удалось проверить источник.');
+    }
+    return data;
+  },
   getKnowledgeArticle: async (slug: string, signal?: AbortSignal): Promise<KnowledgeArticleDetail> => {
     if (!isKnowledgeArticleSlug(slug)) throw new AssistantApiError('Материал не найден или недоступен.', 404);
     const { data } = await request<KnowledgeArticleDetail>(`/knowledge/articles/${encodeKnowledgeArticleSlug(slug)}`, { signal, redirect: 'error' });

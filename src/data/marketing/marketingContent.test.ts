@@ -312,12 +312,11 @@ const rewrittenClusterContracts = {
   "project-pulse": ["сигнал", "ежедневн", "исходн", "управленческ", "решен"],
 } as const;
 
-const workspaceSourceExists = (source: string): boolean =>
-  [
-    ...(process.env.MOST_WORKSPACE_ROOT ? [path.resolve(process.env.MOST_WORKSPACE_ROOT, source)] : []),
-    path.resolve(process.cwd(), "..", source),
-    path.resolve(process.cwd(), "..", "..", "..", source),
-  ].some((candidate) => fs.existsSync(candidate));
+const workspaceRoot =
+  process.env.MOST_WORKSPACE_ROOT ??
+  [path.resolve(".."), path.resolve("../../..")].find((candidate) =>
+    fs.existsSync(path.join(candidate, "prohelper")),
+  );
 
 type CoreMarketingSeoKey =
   | "home"
@@ -1553,8 +1552,10 @@ describe("marketing content consistency", () => {
         "prohelper/app/Services/AccountingIntegrationService.php",
       ]),
     );
-    for (const source of integration?.sourceOfTruth ?? []) {
-      expect(workspaceSourceExists(source)).toBe(true);
+    if (workspaceRoot) {
+      for (const source of integration?.sourceOfTruth ?? []) {
+        expect(fs.existsSync(path.resolve(workspaceRoot, source)), source).toBe(true);
+      }
     }
     expect(
       marketplace?.sourceOfTruth.some((source) =>

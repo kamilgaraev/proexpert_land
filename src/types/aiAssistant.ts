@@ -2,8 +2,33 @@ export type AiAssistantParticipantRole = 'viewer' | 'editor';
 export interface AiAssistantPaginationMeta { current_page: number; last_page: number; per_page: number; total: number; active_request?: AiAssistantRequestAccepted | null }
 export interface AiAssistantConversation { id: string; title?: string | null; user_id: string; participant_role?: AiAssistantParticipantRole; is_owned_by_current_user?: boolean; can_edit?: boolean; can_manage_participants?: boolean; scope?: 'personal' | 'shared' }
 export interface AiAssistantParticipant { user_id: string; name?: string; role: AiAssistantParticipantRole }
-export interface AiAssistantSource { title?: string; display_label?: string; name?: string; source_type?: string; entity_type?: string; entity_id?: string | number; project_id?: string | number | null; preview_kind?: 'source_chunk_preview'; document_id?: number; unit_id?: number; chunk_id?: number; chunk_index?: number; excerpt?: string; fetched_at?: string; navigation?: { url?: string }; url?: string; provenance?: string }
-export interface AiAssistantSourcePreview { message_id: string; source_index: number; source: AiAssistantSource; kind: 'source_chunk_preview'; title: string; content: string; content_range: { offset: number; length: number; total_length: number; truncated: boolean } }
+export interface AiAssistantSource { title?: string; display_label?: string; name?: string; source_type?: string; entity_type?: string; entity_id?: string | number; project_id?: string | number | null; preview_kind?: 'source_chunk_preview' | 'source_document_cell_preview'; document_id?: number; unit_id?: number; chunk_id?: number; chunk_index?: number; excerpt?: string; fetched_at?: string; navigation?: { url?: string }; url?: string; provenance?: string }
+export interface AiAssistantSourceChunkPreview { message_id: string; source_index: number; source: AiAssistantSource; kind: 'source_chunk_preview'; title: string; content: string; content_range: { offset: number; length: number; total_length: number; truncated: boolean } }
+export interface AiAssistantDocumentCellSource {
+  entity_type: 'assistant_document';
+  entity_id: number;
+  project_id: number;
+  document_id: number;
+  unit_id: number;
+  chunk_id: number;
+  chunk_index: number;
+  preview_kind: 'source_document_cell_preview';
+  display_label: string;
+}
+export interface AiAssistantDocumentCellPreview {
+  message_id: string;
+  source_index: number;
+  source: AiAssistantDocumentCellSource;
+  kind: 'source_document_cell_preview';
+  title: string;
+  cell: {
+    address: { sheet: string; cell: string };
+    value: { kind: 'text'; value: string };
+    label: string;
+    unit: string | null;
+  };
+}
+export type AiAssistantSourcePreview = AiAssistantSourceChunkPreview | AiAssistantDocumentCellPreview;
 export interface AiAssistantAction { type?: string; requires_confirmation?: boolean; tool_name: string; arguments: Record<string, unknown>; label?: string; allowed?: boolean; action_class?: string; origin_request_id?: string | null }
 export interface AiAssistantAttachment { id: string; name: string; mime: string; size: number; width: number; height: number }
 export interface AiAssistantTypedFactsLocator { version: 'ordinary-typed-facts-context/1'; receipt_id: string; receipt_hash: string }
@@ -28,7 +53,15 @@ export interface AiAssistantCreditsBalance { included_minor: number; purchased_m
 export interface AiAssistantUsage { billing_contract_version?: number; limiting_resource?: string; usage_kind?: string; monthly_limit: number | null; used: number; remaining: number | null; percentage_used: number | null; tokens_used?: number; cost_rub?: number }
 export interface AiAssistantCreditUsage { charged_minor?: number | string | null; reserved_minor?: number | string | null; available_after_minor?: number | string | null; charging_enabled?: boolean }
 export interface AiAssistantQuote { quote_id: string; min_units_minor: number; max_units_minor: number; expires_at: string; price_version: string }
-export interface AiAssistantChatInput { conversation_id: string; message: string; request_id: string; allow_actions: boolean; context: Record<string, unknown> & { typed_facts?: AiAssistantTypedFactsLocator }; attachment_ids?: string[] }
+export interface AiAssistantChatInput {
+  conversation_id: string;
+  message: string;
+  request_id: string;
+  allow_actions: boolean;
+  context: Record<string, unknown> & { typed_facts?: AiAssistantTypedFactsLocator };
+  attachment_ids?: string[];
+  supported_source_previews?: readonly ['source_document_cell_preview'];
+}
 export interface AiAssistantActionPreview { title: string; description?: string; action: { id: string }; preview_token: string; expires_at: string; before?: unknown; after?: unknown; warnings?: string[]; executable?: boolean }
 export type AiAssistantProgressCode = 'rag_search' | 'estimates' | 'warehouse' | 'projects' | 'contracts' | 'procurement' | 'schedule' | 'work_volumes' | 'materials' | 'reports' | 'financial_data' | 'record_check' | 'composing' | 'estimate_position_search' | 'estimate_position_read';
 export type AiAssistantProgressState = 'started' | 'completed' | 'failed';

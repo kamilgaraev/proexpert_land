@@ -12,6 +12,7 @@ import { readPendingAssistantRequests, updatePendingAssistantRequest, type Pendi
 import { AuthContext } from '@/contexts/AuthContext';
 import { useCanAccess } from '@/hooks/usePermissions';
 import { aiAssistantService, AssistantApiError, createAiAssistantRequestId } from '@/services/aiAssistantService';
+import { DOCUMENT_CELL_PREVIEW_KIND } from '@/services/assistantDocumentCellPreview';
 import getEcho from '@/services/echo';
 import { knowledgeArticlePath } from '@/utils/knowledgeArticleRoutes';
 import type { AiAssistantAction, AiAssistantActionPreview, AiAssistantArtifact, AiAssistantAttachment, AiAssistantChatInput, AiAssistantChatResult, AiAssistantConversation, AiAssistantCreditsBalance, AiAssistantInterimResult, AiAssistantMemory, AiAssistantMessage, AiAssistantOutcome, AiAssistantPaginationMeta, AiAssistantParticipant, AiAssistantProgress, AiAssistantQuote, AiAssistantRequestStatus, AiAssistantSource, AiAssistantUsage } from '@/types/aiAssistant';
@@ -92,6 +93,7 @@ const billingReasonLabels = new Map([
   ['no_model_usage', 'Запрос обработан без вызова модели.'],
 ]);
 const unsupportedRevealTypes = new Set(['warehouse_balance', 'design_ifc_model_element', 'schedule_task', 'estimate_item']);
+const maxSourcePreviewIndex = 31;
 
 function hasTurnSources(metadata: AiAssistantMessage['metadata']): boolean {
   return (metadata?.decision_contract === 2 || metadata?.decision_contract === 3) && !!metadata.source_refs?.length;
@@ -115,7 +117,8 @@ function AssistantResultDetails({ metadata }: { metadata: AiAssistantMessage['me
     || (metadata.validation_status === 'partial' && canonicalSources);
   const articleLinks = canLinkArticle && Array.isArray(metadata.source_refs)
     ? metadata.source_refs.flatMap((source) => {
-      if (source?.source_type !== 'knowledge' || source.entity_type !== 'knowledge_article' || typeof source.display_label !== 'string') return [];
+      if (source?.preview_kind === DOCUMENT_CELL_PREVIEW_KIND || source?.source_type !== 'knowledge'
+        || source.entity_type !== 'knowledge_article' || typeof source.display_label !== 'string') return [];
       const label = source.display_label.trim();
       const path = knowledgeArticlePath(source.navigation?.url);
       return label && path ? [{ label, path }] : [];
@@ -369,7 +372,15 @@ const AiAssistantPage = () => {
       if (!conversation || !canEdit || pausedRequest || (!question.trim() && readyAttachments.length === 0) || attachments.some((item) => !item.metadata || item.error)) return;
       const snapshot = assistantTypedFactsSnapshot(typedFacts.current, scope, Date.now());
       const receipt = typedFacts.current.receipt;
-      const input: AiAssistantChatInput = { conversation_id: conversation.id, message: question.trim() || 'Проанализируй прикреплённое изображение.', request_id: createAiAssistantRequestId(), allow_actions: allowActions, context: snapshot.context, ...(readyAttachments.length ? { attachment_ids: readyAttachments.map((item) => item.metadata!.id) } : {}) };
+      const input: AiAssistantChatInput = {
+        conversation_id: conversation.id,
+        message: question.trim() || 'Проанализируй прикреплённое изображение.',
+        request_id: createAiAssistantRequestId(),
+        allow_actions: allowActions,
+        context: snapshot.context,
+        supported_source_previews: ['source_document_cell_preview'],
+        ...(readyAttachments.length ? { attachment_ids: readyAttachments.map((item) => item.metadata!.id) } : {}),
+      };
       const version = epoch.current;
       const quote = await aiAssistantService.getQuote(input);
       if (!current(version)) return;
@@ -669,7 +680,7 @@ const AiAssistantPage = () => {
         {listMeta && listMeta.current_page < listMeta.last_page && <Button variant="ghost" disabled={busy} onClick={() => void run(async () => { const list = await aiAssistantService.getConversations(listMeta.current_page + 1); setConversations((items) => [...new Map([...items, ...list.items].map((item) => [item.id, item])).values()]); setListMeta(list.meta); })}>Ещё чаты</Button>}
       </CardContent></Card>
       <Card><CardContent className="space-y-3 p-4"><p className="font-medium">Статистика помощника</p><p>Запросов: {usage?.used ?? '—'}</p>{usage?.tokens_used !== undefined && <p className="text-xs text-muted-foreground">Токенов: {usage.tokens_used.toLocaleString('ru-RU')}{usage.cost_rub !== undefined ? ` · ${usage.cost_rub.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₽` : ''}</p>}</CardContent></Card>
-      <Card><CardContent className="space-y-3 p-4"><p className="font-medium">Единицы МОСТ</p><p>Доступно: {balance ? assistantUnits(balance.available_minor) : '—'} ед.</p><p className="text-xs text-muted-foreground">За период: {balance ? assistantUnits(balance.included_minor) : '—'} · куплено: {balance ? assistantUnits(balance.purchased_minor) : '—'} · зарезервировано: {balance ? assistantUnits(balance.reserved_minor) : '—'}</p>{balance?.base_period_expires_at && <p className="text-xs">Единицы периода действуют до {new Date(balance.base_period_expires_at).toLocaleDateString('ru-RU')}</p>}{balance?.billing_mode === 'shadow' ? <p className="text-xs text-muted-foreground">Тестовый режим: списания выключены. Показана оценка расхода, фактическое списание — 0.</p> : balance && !balance.charging_enabled ? <p className="text-xs text-muted-foreground">Списания пока не включены.</p> : null}
+      <Card><CardContent className="space-y-3 p-4"><p className="font-medium">Единицы МОСТ</p><p>Доступно: {balance ? assistantUnits(balance.available_minor) : '—'} ед.</p><p className="text-xs text-muted-foreground">За период: {balance ? assistantUnits(balance.included_minor) : '—'} · куплено: {balance ? assistantUnits(balance.purchased_minor) : '—'} · зарезервировано: {balance ? assistantUnits(balance.reserved_minor) : '—'}</p>{balance?.base_period_expires_at && <p className="text-xs">Единицы периода действуют до {new Date(balance.base_period_expires_at).toLocaleDateString('ru-RU')}</p>}{balance?.billing_mode === 'shadow' ? <p className="text-xs text-muted-foreground">Списания выключены. Показана оценка расхода, фактическое списание — 0.</p> : balance && !balance.charging_enabled ? <p className="text-xs text-muted-foreground">Списания пока не включены.</p> : null}
         {canPurchaseCredits ? balance?.packs.map((pack) => <Button key={pack.id} className="w-full" variant="outline" disabled={busy} onClick={() => void run(async () => { const order = await aiAssistantService.purchase(pack.id); const url = new URL(order.confirmation_url); if (url.protocol !== 'https:') throw new Error('Некорректная платёжная ссылка.'); window.location.assign(url.href); })}>{assistantUnits(pack.units_minor)} ед. · {assistantUnits(pack.amount_minor)} ₽</Button>) : <p className="text-xs text-muted-foreground">Покупка единиц МОСТ сейчас недоступна.</p>}
       </CardContent></Card>
       <Card><CardContent className="space-y-2 p-4"><p className="font-medium">Личная память</p><p className="text-xs text-muted-foreground">Только для ваших ответов в текущей организации.</p><label htmlFor="assistant-memory" className="sr-only">Факт для памяти</label><textarea id="assistant-memory" value={memoryText} onChange={(event) => setMemoryText(event.target.value)} maxLength={1000} rows={3} className="w-full rounded-md border bg-background p-2 text-sm" /><Button size="sm" variant="outline" disabled={busy || !memoryText.trim()} onClick={() => void run(async () => { const saved = editingMemory ? await aiAssistantService.updateMemory(editingMemory, memoryText.trim()) : await aiAssistantService.createMemory(memoryText.trim(), conversation?.id); setMemory((items) => [saved, ...items.filter((item) => item.id !== saved.id)]); setMemoryText(''); setEditingMemory(null); })}>Подтверждаю, сохранить</Button>{editingMemory && <Button size="sm" variant="ghost" onClick={() => { setEditingMemory(null); setMemoryText(''); }}>Отмена редактирования</Button>}
@@ -686,10 +697,13 @@ const AiAssistantPage = () => {
           if (!source || source.source_type === 'knowledge' || source.entity_type === 'knowledge_article') return null;
           const published = index < (item.metadata?.source_refs?.length ?? 0);
           const decisionContract = item.role === 'assistant' ? item.metadata?.decision_contract : undefined;
-          if (conversation && published && isDocumentCitation(source, item.metadata?.source_refs_version, decisionContract)) {
+          const allowDocumentCell = published && index <= maxSourcePreviewIndex && decisionContract === 3 && item.metadata
+            && !Object.prototype.hasOwnProperty.call(item.metadata, 'source_refs_version');
+          if (conversation && published && isDocumentCitation(source, item.metadata?.source_refs_version, decisionContract, allowDocumentCell)) {
             return <AiAssistantCitation key={index} conversationId={conversation.id} messageId={item.id} sourceIndex={index}
-              source={source} version={item.metadata?.source_refs_version} decisionContract={decisionContract} />;
+              source={source} version={item.metadata?.source_refs_version} decisionContract={decisionContract} allowDocumentCell={allowDocumentCell} />;
           }
+          if (source.preview_kind === DOCUMENT_CELL_PREVIEW_KIND) return null;
           const sourceUrl = source.navigation?.url ?? source.url;
           const reportUrl = sourceUrl?.includes('/api/v1/ai-assistant/reports/') ? sourceUrl : undefined;
           const href = reportUrl ? undefined : assistantSourceUrl(sourceUrl, assistantSourceProjectId(source));
@@ -751,7 +765,7 @@ const AiAssistantPage = () => {
             <label className="text-sm"><input type="checkbox" checked={allowActions} disabled={busy} onChange={(event) => { setAllowActions(event.target.checked); setApproved(null); }} /> Предлагать изменения с подтверждением</label>
           </div>
           {approved && <div className="rounded bg-amber-50 p-3 text-sm text-amber-950">
-            Оценка расхода: от {assistantUnits(approved.quote.min_units_minor)} до {assistantUnits(approved.quote.max_units_minor)} ед. МОСТ. {balance?.billing_mode === 'shadow' ? 'Тестовый режим: списания выключены, фактическое списание — 0. ' : ''}Подтвердите максимальную оценку. Оценка до {new Date(approved.quote.expires_at).toLocaleTimeString('ru-RU')}.
+            Оценка расхода: от {assistantUnits(approved.quote.min_units_minor)} до {assistantUnits(approved.quote.max_units_minor)} ед. МОСТ. {balance?.billing_mode === 'shadow' ? 'Списания выключены, фактическое списание — 0. ' : ''}Подтвердите максимальную оценку. Оценка до {new Date(approved.quote.expires_at).toLocaleTimeString('ru-RU')}.
           </div>}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={busy || !!pausedRequest || (!question.trim() && attachments.length === 0) || attachments.some((item) => !item.metadata || item.error)}><Send className="mr-2 h-4 w-4" />{approved ? 'Подтвердить и отправить' : 'Рассчитать стоимость'}</Button>

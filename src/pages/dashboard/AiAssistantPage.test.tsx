@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AiAssistantPage, { assistantSourceUrl, assistantUnits } from './AiAssistantPage';
@@ -7,7 +7,7 @@ import getEcho from '@/services/echo';
 import { createAiAssistantRequestId } from '@/services/aiAssistantService';
 import type { AiAssistantProgress } from '@/types/aiAssistant';
 import { AuthContext, type AuthContextType } from '@/contexts/AuthContext';
-import type { AiAssistantMessage, AiAssistantTypedFactsLocator } from '@/types/aiAssistant';
+import type { AiAssistantDocumentCellPreview, AiAssistantMessage, AiAssistantSource, AiAssistantTypedFactsLocator } from '@/types/aiAssistant';
 vi.mock('./AiAssistantCoveragePanel', () => ({ default: () => null }));
 vi.mock('@/hooks/usePermissions', () => ({ useCanAccess: () => false }));
 vi.mock('@/contexts/AuthContext', async () => ({ AuthContext: (await import('react')).createContext({ user: { id: 7, current_organization_id: 44 } }) }));
@@ -290,6 +290,52 @@ describe('AiAssistantPage', () => {
     expect(await screen.findByText('Подтверждённый текст')).toBeInTheDocument();
     expect(aiAssistantService.getSourcePreview).toHaveBeenCalledWith('11', '22', 1, expect.any(AbortSignal));
   });
+  it('opens only the published V3 XLSX slot and keeps an unavailable cell safe to retry', async () => {
+    const source = {
+      entity_type: 'assistant_document', entity_id: 159, project_id: 52, document_id: 159, unit_id: 4,
+      chunk_id: 219753, chunk_index: 0, preview_kind: 'source_document_cell_preview', display_label: 'Ведомость!B12',
+    } as const;
+    const preview = {
+      message_id: '22', source_index: 2, source, kind: 'source_document_cell_preview', title: 'Примечание',
+      cell: { address: { sheet: 'Ведомость', cell: 'B12' }, value: { kind: 'text', value: '<b>0</b>' }, label: 'Примечание', unit: null },
+    } satisfies AiAssistantDocumentCellPreview;
+    const emptySourceSlot = [] as unknown as AiAssistantSource;
+    vi.mocked(aiAssistantService.getHistory).mockResolvedValue({ items: [
+      { id: '22', role: 'assistant', content: 'Ответ', metadata: {
+        decision_contract: 3, source_refs: [emptySourceSlot, { entity_type: 'project', entity_id: 52 }, source],
+        rag_context: { sources: [source] }, entity_references: [source],
+      } },
+      { id: '23', role: 'assistant', content: 'Архивный ответ', metadata: {
+        decision_contract: 3, source_refs_version: 'ordinary-publication-locator/1', source_refs: [source],
+      } },
+      { id: '24', role: 'assistant', content: 'Неполный ответ', metadata: {
+        decision_contract: 3, source_refs: [{ ...source, document_id: 160, title: 'Лишний отчёт',
+          navigation: { url: '/api/v1/ai-assistant/reports/fixture/download' },
+        }],
+      } },
+    ], meta: null });
+    const getSourcePreview = vi.mocked(aiAssistantService.getSourcePreview);
+    getSourcePreview.mockRejectedValueOnce(new Error('Недоступно')).mockResolvedValueOnce(preview);
+    render(<AiAssistantPage />);
+    await selectFirst();
+    const buttons = await screen.findAllByRole('button', { name: 'Открыть источник' });
+    expect(buttons).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Скачать отчёт: Лишний отчёт' })).not.toBeInTheDocument();
+    expect(getSourcePreview).not.toHaveBeenCalled();
+    fireEvent.click(buttons[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Источник недоступен');
+    expect(screen.queryByText(preview.cell.value.value)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+    expect(await screen.findByText(preview.cell.value.value)).toBeInTheDocument();
+    const region = within(screen.getByRole('region', { name: 'Ячейка источника' }));
+    expect(region.getByText('Ведомость')).toBeInTheDocument();
+    expect(region.getByText('B12')).toBeInTheDocument();
+    expect(region.getByRole('heading', { name: 'Примечание' })).toBeInTheDocument();
+    expect(region.queryByText('Единица измерения')).not.toBeInTheDocument();
+    expect(getSourcePreview).toHaveBeenCalledTimes(2);
+    expect(getSourcePreview).toHaveBeenNthCalledWith(1, '11', '22', 2, expect.any(AbortSignal), source);
+    expect(getSourcePreview).toHaveBeenNthCalledWith(2, '11', '22', 2, expect.any(AbortSignal), source);
+  });
   it('shows usage statistics and the shared wallet balance without a request quota', async () => {
     render(<AiAssistantPage />);
     expect(await screen.findByText('Запросов: 12')).toBeInTheDocument();
@@ -302,7 +348,7 @@ describe('AiAssistantPage', () => {
   it('explains shadow billing and hides credit purchase', async () => {
     vi.mocked(aiAssistantService.getBalance).mockResolvedValue({ included_minor: 500000, purchased_minor: 0, available_minor: 500000, reserved_minor: 0, total_minor: 500000, packs: [{ id: 'ai-credits-1000', units_minor: 100000, amount_minor: 50000 }], charging_enabled: false, billing_mode: 'shadow', can_purchase: false, can_manage_billing: true, pack_purchase_enabled: false });
     render(<AiAssistantPage />);
-    expect(await screen.findByText(/Тестовый режим: списания выключены/)).toBeInTheDocument();
+    expect(await screen.findByText(/Списания выключены/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /ед\. · .* ₽/ })).not.toBeInTheDocument();
   });
 
@@ -377,6 +423,78 @@ describe('AiAssistantPage', () => {
     await selectFirst();
     expect(await screen.findByText('Ответ из другого сеанса')).toBeInTheDocument();
     expect(aiAssistantService.getRequest).toHaveBeenCalledWith('server-id', expect.any(AbortSignal));
+    expect(aiAssistantService.chat).not.toHaveBeenCalled();
+  });
+
+  it('recovers a mixed terminal answer with project fallback and indexed DOCX preview', async () => {
+    const requestId = 'ad289156-cd52-4e39-9af2-369e7d92b4e1';
+    const content = 'Итог сохранённой редакции проверен.';
+    const excerpt = 'Контрольный фрагмент учебного протокола.';
+    const revision = {
+      entity_type: 'estimate_version', source_type: 'estimate', entity_id: 61, estimate_revision_id: 61,
+      project_id: 52, estimate_id: 18, estimate_version_number: 2, organization_id: 44,
+      estimate_turn_projection: 'estimate_turn_measure_v1', estimate_measure: 'estimate_total_with_vat',
+      content_scope: 'structured', display_label: 'Редакция 2',
+      navigation: { url: '/projects/52/estimates/18/versions' },
+    };
+    const ordinary = {
+      entity_type: 'project', source_type: 'project', entity_id: 53, project_id: 53,
+      display_label: 'Учебный объект', navigation: { url: '/projects/53' },
+    };
+    const docxLocator = {
+      entity_type: 'assistant_document', entity_id: 159, project_id: 52, document_id: 159,
+      unit_id: 4, chunk_id: 219753, chunk_index: 0,
+    };
+    const docx = {
+      ...docxLocator, source_type: 'file_document', source_id: 27, organization_id: 44,
+      content_scope: 'unstructured', preview_kind: 'source_chunk_preview' as const,
+      display_label: 'Учебный протокол DOCX',
+    };
+    const message: AiAssistantMessage = {
+      id: '22', role: 'assistant', content,
+      metadata: {
+        contract_version: 1, decision_contract: 3, source_refs: [revision, ordinary, docx],
+        presentation: { version: 1, blocks: [{
+          id: 'revision-total', type: 'table', source_refs: [0], data: {
+            columns: [{ key: 'amount', label: 'Итого' }],
+            rows: [{ id: '2', cells: { amount: { kind: 'decimal', value: '1234567890123456789.70', currency: 'RUB', vat: 'included' } } }],
+          },
+        }] },
+      },
+    };
+    vi.mocked(aiAssistantService.getHistory).mockResolvedValueOnce({
+      items: [],
+      meta: { current_page: 1, last_page: 1, per_page: 30, total: 0,
+        active_request: { request_id: requestId, conversation_id: '11', status: 'running', stage: 'queued' } },
+    });
+    vi.mocked(aiAssistantService.getRequest).mockResolvedValueOnce({
+      request_id: requestId, conversation_id: '11', status: 'completed', stage: 'completed',
+      response: { request_id: requestId, conversation_id: '11', message, credit_usage: {} },
+    });
+    vi.mocked(aiAssistantService.getSourcePreview).mockResolvedValueOnce({
+      message_id: '22', source_index: 2, source: docxLocator,
+      kind: 'source_chunk_preview', title: 'Учебный протокол', content: excerpt,
+      content_range: { offset: 0, length: excerpt.length, total_length: excerpt.length, truncated: false },
+    });
+
+    render(<AiAssistantPage />);
+    await selectFirst();
+    expect(await screen.findByText(content)).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '1234567890123456789,70 RUB с НДС' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть проект: Редакция 2' }))
+      .toHaveAttribute('href', `${window.location.origin}/dashboard/projects/52`);
+    expect(screen.getByRole('link', { name: 'Открыть проект: Учебный объект' }))
+      .toHaveAttribute('href', `${window.location.origin}/dashboard/projects/53`);
+    expect(aiAssistantService.getRequest).toHaveBeenCalledWith(requestId, expect.any(AbortSignal));
+    expect(aiAssistantService.getSourcePreview).not.toHaveBeenCalled();
+
+    const previews = screen.getAllByRole('button', { name: 'Открыть источник' });
+    expect(previews).toHaveLength(1);
+    fireEvent.click(previews[0]);
+    expect(await screen.findByText(excerpt)).toBeInTheDocument();
+    expect(aiAssistantService.getSourcePreview).toHaveBeenCalledWith('11', '22', 2, expect.any(AbortSignal));
+    expect(aiAssistantService.getSourcePreview).toHaveBeenCalledTimes(1);
+    expect(aiAssistantService.getQuote).not.toHaveBeenCalled();
     expect(aiAssistantService.chat).not.toHaveBeenCalled();
   });
 
@@ -741,7 +859,7 @@ describe('AiAssistantPage', () => {
     render(<AiAssistantPage />); await selectFirst();
     expect(screen.queryByLabelText('Подробность ответа')).not.toBeInTheDocument();
     await quoteQuestion('Мой вопрос');
-    const input = { conversation_id: '11', message: 'Мой вопрос', allow_actions: false, context: {} };
+    const input = { conversation_id: '11', message: 'Мой вопрос', allow_actions: false, context: {}, supported_source_previews: ['source_document_cell_preview'] };
     expect(aiAssistantService.getQuote).toHaveBeenNthCalledWith(1, { ...input, request_id: 'previous-request' });
     expect(aiAssistantService.chat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить и отправить' }));
@@ -797,7 +915,7 @@ describe('AiAssistantPage', () => {
     expect(screen.getByRole('button', { name: 'Рассчитать стоимость' })).toBeEnabled();
   });
 
-  it('resends an unaccepted request with the same quote and refreshes chat titles and order', async () => {
+  it('resends an unaccepted request with the same quote and preview capability, then refreshes chat titles and order', async () => {
     vi.mocked(aiAssistantService.chat).mockRejectedValueOnce(new TypeError('Network error'))
       .mockResolvedValueOnce({ request_id: 'uuid-request', conversation_id: '11', message: { id: 'retry-answer', role: 'assistant', content: 'Повтор принят' }, credit_usage: {} });
     vi.mocked(aiAssistantService.getRequest).mockResolvedValueOnce({ request_id: 'uuid-request', conversation_id: null, status: 'not_submitted', stage: 'not_submitted' });
@@ -807,9 +925,14 @@ describe('AiAssistantPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Рассчитать стоимость' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Подтвердить и отправить' }));
     expect(await screen.findByText('Повтор принят')).toBeInTheDocument();
-    expect(aiAssistantService.chat).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(aiAssistantService.chat).mock.calls[1][0]).toEqual(vi.mocked(aiAssistantService.chat).mock.calls[0][0]);
     expect(aiAssistantService.getQuote).toHaveBeenCalledTimes(1);
+    const [quoted] = vi.mocked(aiAssistantService.getQuote).mock.calls[0];
+    expect(quoted).toMatchObject({ request_id: 'uuid-request', supported_source_previews: ['source_document_cell_preview'] });
+    expect(aiAssistantService.getRequest).toHaveBeenCalledWith(quoted.request_id, expect.any(AbortSignal));
+    expect(vi.mocked(aiAssistantService.chat).mock.calls.map(([input]) => input)).toEqual([
+      { ...quoted, quote_id: 'quote' },
+      { ...quoted, quote_id: 'quote' },
+    ]);
     await screen.findByRole('button', { name: 'Название после ответа' });
     const buttons = screen.getAllByRole('button');
     expect(buttons.indexOf(screen.getByRole('button', { name: 'Второй' }))).toBeLessThan(buttons.indexOf(screen.getByRole('button', { name: 'Название после ответа' })));

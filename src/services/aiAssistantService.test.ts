@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { saveAuthToken } from '@/utils/authTokenStorage';
 import { aiAssistantService } from './aiAssistantService';
-import type { AiAssistantChatInput } from '@/types/aiAssistant';
+import type { AiAssistantChatInput, AiAssistantDocumentCellPreview, AiAssistantSourceChunkPreview } from '@/types/aiAssistant';
 vi.mock('@/utils/api', () => ({ API_URL: 'https://api.example/api/v1/landing', userManagementService: { getOrganizationTeam: vi.fn() } }));
 const respond = (data: unknown, meta?: unknown) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ success: true, data, meta }), { status: 200 }));
 const capabilities = { renderer_version: 1, supported_blocks: ['facts', 'list', 'table'] };
@@ -64,6 +64,67 @@ describe('aiAssistantService', () => {
     afterEach(() => server.resetHandlers());
     afterAll(() => server.close());
 
+    it('accepts only an exact XLSX cell preview from the authenticated public slot', async () => {
+      saveAuthToken('citation-token');
+      const source = {
+        entity_type: 'assistant_document', entity_id: 159, project_id: 52, document_id: 159, unit_id: 4,
+        chunk_id: 219753, chunk_index: 0, preview_kind: 'source_document_cell_preview', display_label: 'Ведомость!B12',
+      } as const;
+      const preview = {
+        message_id: '22', source_index: 2, source, kind: 'source_document_cell_preview', title: 'Масса',
+        cell: { address: { sheet: 'Ведомость', cell: 'B12' }, value: { kind: 'text', value: '0' }, label: 'Масса', unit: 'кг' },
+      } satisfies AiAssistantDocumentCellPreview;
+      const chunk = {
+        message_id: '22', source_index: 2, kind: 'source_chunk_preview', title: 'Документ', content: 'Фрагмент',
+        source: { entity_type: 'assistant_document', entity_id: 159, project_id: 52, document_id: 159, unit_id: 4, chunk_id: 219753, chunk_index: 0 },
+        content_range: { offset: 0, length: 8, total_length: 8, truncated: false },
+      } satisfies AiAssistantSourceChunkPreview;
+      const { address, value, label } = preview.cell;
+      const replies = [
+        preview,
+        { ...preview, source: { ...source, chunk_id: 219754 } },
+        { ...preview, source_index: 1 },
+        { ...preview, cell: { address, value, label } },
+        { ...preview, cell: { ...preview.cell, address: { sheet: 'Ведомость', cell: 'B13' } } },
+        chunk,
+        preview,
+        { ...chunk, cell: null },
+        chunk,
+      ];
+      const requests = vi.fn();
+      server.use(http.get(`${baseUrl}/conversations/11/messages/22/sources/2`, ({ request }) => {
+        requests(request.headers.get('authorization'));
+        return HttpResponse.json({ success: true, data: replies.shift() });
+      }));
+      const getPreview = () => aiAssistantService.getSourcePreview('11', '22', 2, undefined, source);
+      await expect(getPreview()).resolves.toEqual(preview);
+      for (let index = 0; index < 5; index++) {
+        await expect(getPreview()).rejects.toThrow('Не удалось проверить источник.');
+      }
+      const getChunk = () => aiAssistantService.getSourcePreview('11', '22', 2);
+      await expect(getChunk()).rejects.toThrow('Не удалось проверить источник.');
+      await expect(getChunk()).rejects.toThrow('Не удалось проверить источник.');
+      await expect(getChunk()).resolves.toEqual(chunk);
+      expect(requests).toHaveBeenCalledTimes(9);
+      expect(requests).toHaveBeenCalledWith('Bearer citation-token');
+    });
+
+    it('preserves canonical history slots and keeps XLSX mirrors ineligible for previews', async () => {
+      const cell = {
+        entity_type: 'assistant_document', entity_id: 159, project_id: 52, document_id: 159, unit_id: 4,
+        chunk_id: 219753, chunk_index: 0, preview_kind: 'source_document_cell_preview', display_label: 'Ведомость!B12',
+      } as const;
+      const docx = { entity_type: 'assistant_document', preview_kind: 'source_chunk_preview' };
+      const source_refs = [[], cell, docx];
+      server.use(http.get(`${baseUrl}/conversations/11/history`, () => HttpResponse.json({ success: true, data: [
+        { id: 22, role: 'assistant', content: 'Ответ', metadata: { decision_contract: 3, source_refs }, source_refs },
+        { id: 23, role: 'assistant', content: 'Ответ', metadata: { decision_contract: 3 }, source_refs },
+      ] })));
+      const { items } = await aiAssistantService.getHistory('11');
+      expect(items[0].metadata?.source_refs).toEqual(source_refs);
+      expect(items[1].metadata?.source_refs).toEqual([[], {}, docx]);
+    });
+
     it('uses the authenticated knowledge detail endpoint without falling back on a 404', async () => {
       saveAuthToken('article-token');
       server.use(http.get(`${baseUrl}/knowledge/articles/invite-admin`, ({ request }) => {
@@ -74,23 +135,29 @@ describe('aiAssistantService', () => {
       await expect(aiAssistantService.getKnowledgeArticle('invite-admin')).rejects.toMatchObject({ status: 404 });
     });
 
-    it('uses the Auto request without a profile and keeps the public v1 transport contract', async () => {
+    it.each([
+      { form: 'legacy', sourcePreviews: {} },
+      { form: 'with XLSX preview', sourcePreviews: { supported_source_previews: ['source_document_cell_preview'] as const } },
+    ])('keeps the $form Auto transport on v1 when retrying a known quote', async ({ sourcePreviews }) => {
+      const quotedInput: AiAssistantChatInput = { ...input, ...sourcePreviews };
       const state = { request_id: input.request_id, conversation_id: 11, status: 'running', stage: 'queued' };
+      let attempts = 0;
       server.use(
         http.post(`${baseUrl}/credits/quote`, async ({ request }) => {
-          expect(await request.json()).toEqual({ ...input, contract_version: 1, ...capabilities });
+          expect(await request.json()).toEqual({ ...quotedInput, contract_version: 1, ...capabilities });
           expect(request.headers.has('x-most-assistant-contract')).toBe(false);
           return HttpResponse.json({ success: true, data: { quote_id: 'quote' } });
         }),
         http.post(`${baseUrl}/chat`, async ({ request }) => {
-          expect(await request.json()).toEqual({ ...input, quote_id: 'quote', async: true, contract_version: 1, ...capabilities });
+          expect(await request.json()).toEqual({ ...quotedInput, quote_id: 'quote', async: true, contract_version: 1, ...capabilities });
           expect(request.headers.has('x-most-assistant-contract')).toBe(false);
-          return HttpResponse.json({ success: true, data: state }, { status: 202 });
+          attempts += 1;
+          return attempts === 1 ? HttpResponse.error() : HttpResponse.json({ success: true, data: state }, { status: 202 });
         }),
         http.get(`${baseUrl}/requests/${input.request_id}`, ({ request }) => {
           expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({ contract_version: '1' });
           expect(request.headers.has('x-most-assistant-contract')).toBe(false);
-          return HttpResponse.json({ success: true, data: state });
+          return HttpResponse.json({ success: true, data: { request_id: input.request_id, conversation_id: null, status: 'not_submitted' } });
         }),
         http.post(`${baseUrl}/requests/${input.request_id}/cancel`, async ({ request }) => {
           expect(await request.json()).toEqual({ contract_version: 1 });
@@ -99,14 +166,15 @@ describe('aiAssistantService', () => {
         }),
       );
 
-      const quote = await aiAssistantService.getQuote(input);
+      const quote = await aiAssistantService.getQuote(quotedInput);
       expect(quote.quote_id).toBe('quote');
-      await expect(aiAssistantService.chat({ ...input, quote_id: quote.quote_id })).resolves.toMatchObject({
+      const chatInput = { ...quotedInput, quote_id: quote.quote_id };
+      await expect(aiAssistantService.chat(chatInput)).rejects.toThrow(TypeError);
+      await expect(aiAssistantService.getRequest(input.request_id)).resolves.toMatchObject({ status: 'not_submitted' });
+      await expect(aiAssistantService.chat(chatInput)).resolves.toMatchObject({
         ...state, conversation_id: '11', interim_result: null,
       });
-      await expect(aiAssistantService.getRequest(input.request_id)).resolves.toMatchObject({
-        ...state, conversation_id: '11', interim_result: null,
-      });
+      expect(attempts).toBe(2);
       await expect(aiAssistantService.cancelRequest(input.request_id)).resolves.toMatchObject({ status: 'cancelled' });
     });
 

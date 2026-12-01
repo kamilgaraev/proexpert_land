@@ -92,7 +92,8 @@ describe("граница новой коммерческой модели", () =
   });
 
   it("представляет каждый публичный пакет одной коммерческой позицией без тарифных уровней", () => {
-    expect(marketingPackages).toHaveLength(10);
+    expect(marketingPackages).toHaveLength(7);
+    expect(new Set(marketingPackages.map(({ slug }) => slug)).size).toBe(marketingPackages.length);
 
     for (const item of marketingPackages) {
       expect(item).toEqual(

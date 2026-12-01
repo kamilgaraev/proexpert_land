@@ -154,6 +154,8 @@ const resolveOgImageKey = (pageKey: string) => {
   }
 
   if (
+    pageKey === 'estimates' ||
+    pageKey === 'incoming-control-journal' ||
     pageKey === 'construction-orders' ||
     pageKey === 'construction-tenders' ||
     pageKey === 'subcontracting' ||

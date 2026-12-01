@@ -36,8 +36,9 @@ describe('admin product demo content', () => {
   });
 
   it('makes demo data explicit to avoid misleading visitors', () => {
-    expect(adminProductDemoDisclaimer).toContain('сокращенный пример');
-    expect(adminProductDemoDisclaimer).toContain('В личном кабинете МОСТ больше деталей');
-    expect(adminProductDemoDisclaimer).toContain('данные вашей компании');
+    expect(adminProductDemoDisclaimer).toContain('Интерактивный пример');
+    expect(adminProductDemoDisclaimer).toContain('названия, цифры и статусы условны');
+    expect(adminProductDemoDisclaimer).toContain('данными своей компании');
+    expect(adminProductDemoDisclaimer).toContain('прав сотрудников');
   });
 });
