@@ -2801,9 +2801,9 @@ export const marketingSeoLandingPages: Record<string, MarketingSeoLandingPage> =
     "handover-acceptance": createOperationalSeoPage({
       path: marketingPaths.handoverAcceptance,
       eyebrow: "Сдача результата",
-      title: "Замечания устранены. Объект готовят к сдаче.",
+      title: "Панч-лист и приёмка работ в строительстве",
       description:
-        "Панч-лист — список замечаний по итогам осмотра. В МОСТ можно указать зону, назначить исполнителя и срок, а после повторной проверки сохранить результат вместе с документами по приёмке.",
+        "Панч-лист — перечень замечаний при приёмке (punch-list). Например, дверь в помещении 204 задевает коробку. В МОСТ можно назначить исполнителя и срок, затем сохранить результат повторного осмотра.",
       supportingQueries: [
         "приемка зон строительство",
         "punch list стройка",
@@ -3089,7 +3089,7 @@ export const marketingSeoLandingPages: Record<string, MarketingSeoLandingPage> =
     "change-control": createOperationalSeoPage({
       path: marketingPaths.changeControl,
       eyebrow: "Изменения и претензии",
-      title: "Управление изменениями и допработами в строительстве",
+      title: "Запросы информации (RFI) и допработы в строительстве",
       description:
         "Ведите дополнительные работы от запроса на разъяснение до решения заказчика. МОСТ связывает ответ проектировщика с изменением объёма, оценкой стоимости и влиянием на график.",
       supportingQueries: [

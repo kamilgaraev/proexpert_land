@@ -274,7 +274,7 @@ const ContactForm = ({
 
       trackContactForm(variant, {
         subject: selectedSubject.value,
-        page_source: preparedPayload.page_source,
+        page_source: location.hash === "#contact" ? preparedPayload.page_source : location.pathname,
         has_company: Boolean(preparedPayload.company),
         has_phone: Boolean(preparedPayload.phone),
       });
