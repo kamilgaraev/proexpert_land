@@ -6,10 +6,12 @@ import BlogArticlePage from './BlogArticlePage';
 import { useSEO } from '@/hooks/useSEO';
 import type { BlogArticle } from '@/types/blog';
 import UmamiAnalytics from '@/components/analytics/UmamiAnalytics';
+import { trackYandexEvent } from '@/components/analytics/YandexMetrika';
 
 vi.mock('@/utils/marketingConsent', () => ({ hasAnalyticsConsent: () => true, getCookieConsent: () => ({ analytics: true }), COOKIE_CONSENT_EVENT: 'prohelper:cookie-consent-change', BLOG_READING_VISITOR_KEY: 'most.blog.visitor.v1' }));
 
 vi.mock('@/components/analytics/UmamiAnalytics', () => ({ default: vi.fn(() => null) }));
+vi.mock('@/components/analytics/YandexMetrika', () => ({ trackYandexEvent: vi.fn() }));
 
 const blogApiMocks = vi.hoisted(() => ({
   getArticle: vi.fn(),
@@ -111,6 +113,7 @@ const expectMissingArticleSeo = async () => {
 describe('BlogArticlePage SEO for unavailable articles', () => {
   beforeEach(() => {
     vi.mocked(UmamiAnalytics).mockClear();
+    vi.mocked(trackYandexEvent).mockClear();
     blogApiMocks.getArticle.mockReset();
     blogApiMocks.getPreviewArticle.mockReset();
     blogApiMocks.getRelatedArticles.mockReset();
@@ -133,6 +136,31 @@ describe('BlogArticlePage SEO for unavailable articles', () => {
     renderRoutes(<BlogArticlePage initialArticle={{ ...createArticle('draft-article'), status: 'draft', is_published: false }} />, '/blog/draft-article');
     expect(UmamiAnalytics).not.toHaveBeenCalled();
     expect(blogApiMocks.recordReading).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['obshchiy-zhurnal-rabot-v-stroitelstve', '/general-work-journal#workflow'],
+    ['akt-osvidetelstvovaniya-skrytyh-rabot', '/construction-documents#workflow'],
+  ])('отправляет по одному событию на ссылку шаблона и CTA в %s', (slug, productLink) => {
+    blogApiMocks.getRelatedArticles.mockResolvedValue([]);
+    const article = {
+      ...createArticle(slug),
+      content: [
+        '<a href="https://files.example.test/example.xlsx?private=example" class="blog-material__download" download="example.xlsx">Шаблон <span>Excel</span></a>',
+        `<a href="${productLink}" class="blog-cta-link">Процесс в МОСТ</a>`,
+        '<a href="/contact" class="blog-cta-link">Обсудить</a>',
+      ].join(''),
+    };
+    const view = renderRoutes(<BlogArticlePage initialArticle={article} />, `/blog/${slug}`);
+    view.container.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(screen.getByText('Excel'));
+    fireEvent.click(screen.getByRole('link', { name: 'Процесс в МОСТ' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Обсудить' }));
+
+    expect(vi.mocked(trackYandexEvent).mock.calls).toEqual([
+      ['blog_template_click', { article_slug: slug }],
+      ['blog_product_click', { article_slug: slug, product: productLink }],
+    ]);
   });
 
   it('preserves the server 404 SEO state during hydration', async () => {

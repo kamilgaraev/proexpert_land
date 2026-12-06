@@ -67,9 +67,9 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-const fillRequest = (variant: "compact" | "full" = "compact") => {
+const fillRequest = (variant: "compact" | "full" = "compact", path = "/#contact") => {
   const view = render(
-    <MemoryRouter initialEntries={["/#contact"]}>
+    <MemoryRouter initialEntries={[path]}>
       <ContactForm variant={variant} />
     </MemoryRouter>,
   );
@@ -89,6 +89,22 @@ const fillRequest = (variant: "compact" | "full" = "compact") => {
 };
 
 describe("Marketing contact request", () => {
+  it("omits arbitrary URL fragments and form values from the success event", async () => {
+    server.use(http.post("http://localhost/api/public/contact", () =>
+      HttpResponse.json({ success: true, message: "Заявка принята" }),
+    ));
+    fillRequest("compact", "/general-work-journal?email=private@example.test#private@example.test");
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Отправить заявку" }));
+
+    await waitFor(() => expect(trackContactForm).toHaveBeenCalledExactlyOnceWith("compact", {
+      subject: "demo",
+      page_source: "/general-work-journal",
+      has_company: false,
+      has_phone: true,
+    }));
+  });
+
   it.each(["full", "compact"] as const)("shows loading instead of an error until the %s form can send", (variant) => {
     vi.mocked(useLegalManifest).mockReturnValue({ manifest: null, error: null, refresh: vi.fn() });
     const view = fillRequest(variant);

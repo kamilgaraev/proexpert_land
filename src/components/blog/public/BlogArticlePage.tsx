@@ -1,5 +1,5 @@
 import { ClockIcon } from "@heroicons/react/24/outline";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import BlogArticleCard from "./BlogArticleCard";
 import BlogPublicLayout from "./BlogPublicLayout";
@@ -11,6 +11,7 @@ import type { BlogArticle } from "@/types/blog";
 import { generateArticleSchema, normalizeArticleTitleBrand } from "@/utils/seo";
 import { blogPublicApi } from "@/utils/blogPublicApi";
 import UmamiAnalytics from "@/components/analytics/UmamiAnalytics";
+import { trackYandexEvent } from "@/components/analytics/YandexMetrika";
 
 interface BlogArticlePageProps {
   initialArticle?: BlogArticle;
@@ -20,6 +21,26 @@ interface BlogArticlePageProps {
 
 const ARTICLE_NOT_FOUND_MESSAGE = "Статья не найдена или временно недоступна.";
 const BASE_URL = "https://1мост.рф";
+
+const templateArticleProducts = new Map([
+  ["obshchiy-zhurnal-rabot-v-stroitelstve", "/general-work-journal#workflow"],
+  ["akt-osvidetelstvovaniya-skrytyh-rabot", "/construction-documents#workflow"],
+]);
+
+const trackTemplateArticleLink = (
+  event: MouseEvent<HTMLDivElement>,
+  slug: string,
+  productLink: string,
+) => {
+  if ((event.button !== 0 && event.button !== 1) || !(event.target instanceof Element)) return;
+
+  const link = event.target.closest("a[href]");
+  if (link?.matches(".blog-material__download[download]")) {
+    trackYandexEvent("blog_template_click", { article_slug: slug });
+  } else if (link?.matches(".blog-cta-link") && link.getAttribute("href") === productLink) {
+    trackYandexEvent("blog_product_click", { article_slug: slug, product: productLink });
+  }
+};
 
 const isNotFoundResponse = (error: unknown) => {
   if (!error || typeof error !== "object" || !("response" in error)) {
@@ -266,6 +287,12 @@ const BlogArticlePage = ({
     );
   }
 
+  const isPublishedArticle = !isPreview && article.status === "published" && article.is_published;
+  const productLink = isPublishedArticle ? templateArticleProducts.get(article.slug) : undefined;
+  const trackArticleClick = productLink
+    ? (event: MouseEvent<HTMLDivElement>) => trackTemplateArticleLink(event, article.slug, productLink)
+    : undefined;
+
   return (
     <BlogPublicLayout
       title={article.title}
@@ -281,7 +308,7 @@ const BlogArticlePage = ({
         { label: "Контакты", href: "#blog-cta" },
       ]}
     >
-      {!isPreview && article.status === "published" && article.is_published && (
+      {isPublishedArticle && (
         <UmamiAnalytics publishedBlogPath={`/blog/${encodeURIComponent(article.slug)}`} />
       )}
       <section id="article-content" className="most-blog-section">
@@ -337,6 +364,8 @@ const BlogArticlePage = ({
               <div
                 className="blog-content mt-8"
                 dangerouslySetInnerHTML={{ __html: article.content }}
+                onClick={trackArticleClick}
+                onAuxClick={trackArticleClick}
               />
 
               {article.tags?.length ? (
