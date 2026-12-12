@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { renderPage } = require('vike/server');
 const { respondWithSitemap } = require('./sitemap.cjs');
+const { respondWithVkRss } = require('./vk-rss.cjs');
 const { respondWithHoldingDiscovery } = require('./holding-discovery.cjs');
 // Регистрация pageFiles и client манифеста, сгенерированных Vite
 require(path.resolve(__dirname, './entry.mjs'));
@@ -23,6 +24,13 @@ const server = http.createServer(async (req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
     fs.createReadStream(robotsFilePath).pipe(res);
+    return;
+  }
+
+  if (url === '/blog/vk-rss.xml') {
+    await respondWithVkRss(req, res, {
+      apiBase: process.env.VITE_API_BASE || process.env.API_BASE_URL,
+    });
     return;
   }
 
