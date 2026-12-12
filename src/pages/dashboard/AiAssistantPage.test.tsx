@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
 import AiAssistantPage, { assistantSourceUrl, assistantUnits } from './AiAssistantPage';
 import { aiAssistantService, AssistantApiError } from '@/services/aiAssistantService';
 import getEcho from '@/services/echo';
@@ -11,7 +13,20 @@ import type { AiAssistantDocumentCellPreview, AiAssistantMessage, AiAssistantSou
 vi.mock('./AiAssistantCoveragePanel', () => ({ default: () => null }));
 vi.mock('@/hooks/usePermissions', () => ({ useCanAccess: () => false }));
 vi.mock('@/contexts/AuthContext', async () => ({ AuthContext: (await import('react')).createContext({ user: { id: 7, current_organization_id: 44 } }) }));
-vi.mock('@/services/aiAssistantService', () => ({ AssistantApiError: class extends Error {}, createAiAssistantRequestId: vi.fn(() => 'uuid-request'), aiAssistantService: { getConversations: vi.fn(), getConversation: vi.fn(), getMemory: vi.fn(), getBalance: vi.fn(), getUsage: vi.fn(), getHistory: vi.fn(), getParticipants: vi.fn(), getQuote: vi.fn(), chat: vi.fn(), cancelRequest: vi.fn(), getRequest: vi.fn(), previewAction: vi.fn(), executeAction: vi.fn(), cancelAction: vi.fn(), getSourcePreview: vi.fn(), uploadAttachment: vi.fn() } }));
+vi.mock('@/utils/api', () => ({ API_URL: 'https://api.example/api/v1/landing' }));
+vi.mock('@/services/aiAssistantService', async (importOriginal) => {
+  const { AssistantApiError, AssistantActionEndedError } = await importOriginal<typeof import('@/services/aiAssistantService')>();
+  return {
+    AssistantApiError,
+    AssistantActionEndedError,
+    createAiAssistantRequestId: vi.fn(() => 'uuid-request'),
+    aiAssistantService: {
+      getConversations: vi.fn(), getConversation: vi.fn(), getMemory: vi.fn(), getBalance: vi.fn(), getUsage: vi.fn(),
+      getHistory: vi.fn(), getParticipants: vi.fn(), getQuote: vi.fn(), chat: vi.fn(), cancelRequest: vi.fn(), getRequest: vi.fn(),
+      previewAction: vi.fn(), executeAction: vi.fn(), cancelAction: vi.fn(), getSourcePreview: vi.fn(), uploadAttachment: vi.fn(),
+    },
+  };
+});
 vi.mock('@/services/echo', () => ({ default: vi.fn() }));
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>((done) => { resolve = done; }); return { promise, resolve }; };
 beforeEach(() => {
@@ -230,7 +245,7 @@ describe('AiAssistantPage', () => {
   it('does not retry a permission failure or remove its approved context', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(factsNow);
     vi.mocked(aiAssistantService.getHistory).mockResolvedValue({ items: [factsMessage()], meta: null });
-    vi.mocked(aiAssistantService.chat).mockRejectedValue(Object.assign(new AssistantApiError('Нет прав.', 403), { status: 403 }));
+    vi.mocked(aiAssistantService.chat).mockRejectedValue(new AssistantApiError('Нет прав.', 403));
     render(<AiAssistantPage />); await selectFirst();
     await quoteQuestion('Уточни ответ');
     const input = vi.mocked(aiAssistantService.getQuote).mock.calls[0][0];
@@ -853,7 +868,7 @@ describe('AiAssistantPage', () => {
     vi.mocked(aiAssistantService.getQuote)
       .mockResolvedValueOnce({ quote_id: 'previous-quote', min_units_minor: 50, max_units_minor: 1150, expires_at: '2099-01-01T00:00:00Z', price_version: 'previous' })
       .mockResolvedValueOnce({ quote_id: 'current-quote', min_units_minor: 50, max_units_minor: 1700, expires_at: '2099-01-01T00:00:00Z', price_version: 'current' });
-    const changed = Object.assign(new AssistantApiError('Способ обработки изменился. Обновите оценку и отправьте запрос снова.', 409), { status: 409, code: 'quote_execution_changed' });
+    const changed = new AssistantApiError('Способ обработки изменился. Обновите оценку и отправьте запрос снова.', 409, 'quote_execution_changed');
     vi.mocked(aiAssistantService.chat).mockRejectedValueOnce(changed).mockResolvedValueOnce({ request_id: 'current-request', conversation_id: '11', message: { id: 'auto-result', role: 'assistant', content: 'Ответ готов.' }, credit_usage: {} });
 
     render(<AiAssistantPage />); await selectFirst();
@@ -940,7 +955,7 @@ describe('AiAssistantPage', () => {
 
   it('preserves the question and requires a new quote after an expired unaccepted request', async () => {
     vi.mocked(aiAssistantService.chat).mockRejectedValueOnce(new TypeError('Network error'));
-    const expired = Object.assign(new AssistantApiError('expired', 404), { status: 404 });
+    const expired = new AssistantApiError('expired', 404);
     vi.mocked(aiAssistantService.getRequest).mockRejectedValueOnce(expired);
     render(<AiAssistantPage />); await selectFirst();
     fireEvent.change(screen.getByLabelText('Вопрос помощнику'), { target: { value: 'Сохранённый вопрос' } });
@@ -997,6 +1012,102 @@ describe('AiAssistantPage', () => {
     expect(aiAssistantService.executeAction).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Подтверждаю изменение' }));
     await waitFor(() => expect(aiAssistantService.executeAction).toHaveBeenCalledWith('11', preview));
+  });
+  describe('server action previews', () => {
+    const server = setupServer();
+    const action = {
+      type: 'act', label: 'Изменить срок', tool_name: 'update_schedule_task_deadline', allowed: true, requires_confirmation: true,
+      arguments: { task_id: 9, new_deadline: '2026-12-04', timezone: 'Europe/Moscow' }, origin_request_id: '774acfc3-97cc-49d2-a7f1-b2259114c7b1',
+    };
+    const first = { id: '22222222-2222-4222-8222-222222222222', preview_token: 'a'.repeat(64) };
+    const fresh = { id: '33333333-3333-4333-8333-333333333333', preview_token: 'b'.repeat(64) };
+    const previewResponse = ({ id, preview_token } = first, expires_at = '2099-01-01T00:00:00Z') =>
+      HttpResponse.json({ success: true, data: { title: 'Новый срок', action: { id }, preview_token, executable: true, expires_at } });
+    const confirm = { name: 'Подтверждаю изменение' };
+    const open = async () => {
+      render(<AiAssistantPage />); await selectFirst();
+      const button = screen.getByRole('button', { name: 'Проверить действие: Изменить срок' });
+      fireEvent.click(button);
+      return button;
+    };
+    beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+    afterAll(() => server.close());
+    beforeEach(async () => {
+      const { aiAssistantService: service } = await vi.importActual<typeof import('@/services/aiAssistantService')>('@/services/aiAssistantService');
+      vi.mocked(aiAssistantService.getHistory).mockResolvedValue({
+        items: [{ id: '8', role: 'assistant', content: 'Проверьте срок', metadata: { contract_version: 1, proposed_actions: [action] } }], meta: null,
+      });
+      vi.mocked(aiAssistantService.previewAction).mockImplementation(service.previewAction);
+      vi.mocked(aiAssistantService.executeAction).mockImplementation(service.executeAction);
+      vi.mocked(aiAssistantService.cancelAction).mockImplementation(service.cancelAction);
+      server.use(http.post('*/ai-assistant/actions/preview', () => previewResponse()));
+    });
+    afterEach(() => {
+      server.resetHandlers();
+      vi.mocked(aiAssistantService.previewAction).mockReset();
+      vi.mocked(aiAssistantService.executeAction).mockReset();
+      vi.mocked(aiAssistantService.cancelAction).mockReset();
+    });
+
+    it.each([
+      [409, 'action_stale', 'Данные изменились. Подготовьте действие заново.'],
+      [422, 'action_execute_failed', 'Не удалось выполнить действие ассистента.'],
+    ] as const)('requires a new preview after execute HTTP %s', async (status, code, message) => {
+      const executions: unknown[] = [];
+      server.use(
+        http.post('*/ai-assistant/actions/preview', () => previewResponse(executions.length ? fresh : first)),
+        http.post('*/ai-assistant/actions/execute', async ({ request }) => {
+          executions.push(await request.json());
+          return executions.length === 1 ? HttpResponse.json({ success: false, code, message }, { status })
+            : HttpResponse.json({ success: true, data: { status: 'executed' } });
+        }),
+      );
+      const reopen = await open();
+      const button = await screen.findByRole('button', confirm);
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(screen.queryByRole('button', confirm)).not.toBeInTheDocument();
+      expect(executions).toEqual([{ conversation_id: '11', action: { ...first, confirmed: true } }]);
+      fireEvent.click(reopen);
+      fireEvent.click(await screen.findByRole('button', confirm));
+      await waitFor(() => expect(screen.queryByRole('button', confirm)).not.toBeInTheDocument());
+      expect(executions).toHaveLength(2);
+      expect(executions[1]).toEqual({ conversation_id: '11', action: { ...fresh, confirmed: true } });
+    });
+
+    it.each(['execute', 'cancel'] as const)('discards the preview after access is revoked on %s', async (operation) => {
+      const attempts = vi.fn();
+      server.use(http.post(`*/ai-assistant/actions/${operation}`, () => {
+        attempts();
+        return HttpResponse.json({ success: false, message: 'Доступ запрещён.' }, { status: 403 });
+      }));
+      await open();
+      const button = await screen.findByRole('button', operation === 'execute' ? confirm : { name: 'Отменить действие' });
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(await screen.findByRole('alert')).toHaveTextContent('У вас нет прав для этого действия.');
+      expect(screen.queryByRole('button', confirm)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Отменить действие' })).not.toBeInTheDocument();
+      expect(attempts).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['executed', 'expired', 'conflict', 'failed'])('discards a preview when cancellation reports the action is %s', async (status) => {
+      server.use(http.post('*/ai-assistant/actions/cancel', () => HttpResponse.json({ success: true, data: { status } })));
+      await open();
+      fireEvent.click(await screen.findByRole('button', { name: 'Отменить действие' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(status === 'executed' ? 'Действие уже выполнено.' : 'Проверьте действие снова.');
+      expect(screen.queryByRole('button', confirm)).not.toBeInTheDocument();
+      expect(aiAssistantService.executeAction).not.toHaveBeenCalled();
+    });
+
+    it('discards an expired preview without submitting an action', async () => {
+      server.use(http.post('*/ai-assistant/actions/preview', () => previewResponse(first, '2020-01-01T00:00:00Z')));
+      await open();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Подготовка истекла. Проверьте действие снова.');
+      expect(screen.queryByRole('button', confirm)).not.toBeInTheDocument();
+      expect(aiAssistantService.executeAction).not.toHaveBeenCalled();
+    });
   });
   it('can close the preview locally and waits for server confirmation to cancel a prepared action', async () => {
     const action = { tool_name: 'update_project', arguments: { project_id: 3, title: 'Новое' }, label: 'Название' };

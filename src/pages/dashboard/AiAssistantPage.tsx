@@ -11,7 +11,7 @@ import { assistantTypedFactsScope, assistantTypedFactsSnapshot, emptyAssistantTy
 import { readPendingAssistantRequests, updatePendingAssistantRequest, type PendingAssistantRequest } from './assistantPendingRequests';
 import { AuthContext } from '@/contexts/AuthContext';
 import { useCanAccess } from '@/hooks/usePermissions';
-import { aiAssistantService, AssistantApiError, createAiAssistantRequestId } from '@/services/aiAssistantService';
+import { aiAssistantService, AssistantActionEndedError, AssistantApiError, createAiAssistantRequestId } from '@/services/aiAssistantService';
 import { DOCUMENT_CELL_PREVIEW_KIND } from '@/services/assistantDocumentCellPreview';
 import getEcho from '@/services/echo';
 import { knowledgeArticlePath } from '@/utils/knowledgeArticleRoutes';
@@ -94,6 +94,7 @@ const billingReasonLabels = new Map([
 ]);
 const unsupportedRevealTypes = new Set(['warehouse_balance', 'design_ifc_model_element', 'schedule_task', 'estimate_item']);
 const maxSourcePreviewIndex = 31;
+const expiredActionMessage = 'Подготовка истекла. Проверьте действие снова.';
 
 function hasTurnSources(metadata: AiAssistantMessage['metadata']): boolean {
   return (metadata?.decision_contract === 2 || metadata?.decision_contract === 3) && !!metadata.source_refs?.length;
@@ -237,6 +238,16 @@ const AiAssistantPage = () => {
     [identity],
   );
   const advanceEpoch = useCallback(() => ++epoch.current, []);
+  useEffect(() => {
+    if (!preview || busy) return;
+    const remaining = Date.parse(preview.expires_at) - Date.now();
+    if (remaining > 2_147_483_647) return;
+    const timer = setTimeout(() => {
+      setPreview(null);
+      setError(expiredActionMessage);
+    }, Math.max(0, remaining));
+    return () => clearTimeout(timer);
+  }, [busy, preview]);
   useEffect(() => {
     if (requestStartedAt === null) return;
     const updateElapsed = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - requestStartedAt) / 1000)));
@@ -656,12 +667,35 @@ const AiAssistantPage = () => {
     if (!isOwner) return;
     const result = await aiAssistantService.getActiveMembers(1); setMembers(result.items); setMemberMeta(result.meta); setSharing(true);
   });
-  const prepareAction = (action: AiAssistantAction) => run(async () => { if (conversation && canEdit) setPreview(await aiAssistantService.previewAction(conversation.id, action)); });
-  const cancelPreparedAction = () => run(async () => {
-    if (!conversation || !canEdit || !preview) return;
+  const prepareAction = (action: AiAssistantAction) => run(async () => {
+    if (!conversation || !canEdit) return;
     const version = epoch.current;
-    await aiAssistantService.cancelAction(conversation.id, preview);
-    if (current(version)) setPreview(null);
+    setPreview(null);
+    const prepared = await aiAssistantService.previewAction(conversation.id, action);
+    if (current(version)) setPreview(prepared);
+  });
+  const resolvePreparedAction = (operation: 'execute' | 'cancel') => run(async () => {
+    if (!conversation || !canEdit || !preview || (operation === 'execute' && preview.executable === false)) return;
+    const version = epoch.current;
+    if (!(Date.parse(preview.expires_at) > Date.now())) {
+      setPreview(null);
+      throw new Error(expiredActionMessage);
+    }
+    try {
+      if (operation === 'execute') await aiAssistantService.executeAction(conversation.id, preview);
+      else await aiAssistantService.cancelAction(conversation.id, preview);
+    } catch (reason) {
+      if (current(version) && (reason instanceof AssistantActionEndedError ||
+        (reason instanceof AssistantApiError && [403, 409, 422].includes(reason.status)))) setPreview(null);
+      throw reason;
+    }
+    if (!current(version)) return;
+    setPreview(null);
+    if (operation === 'cancel') return;
+    const history = await aiAssistantService.getHistory(conversation.id);
+    if (!current(version)) return;
+    setMessages(history.items);
+    setHistoryMeta(history.meta);
   });
   const downloadArtifact = (url: string, filename: string) => run(async () => {
     const blob = await aiAssistantService.downloadReport(url);
@@ -727,15 +761,8 @@ const AiAssistantPage = () => {
           </details>
           {preview.warnings?.map((warning) => <p key={warning}>{warning}</p>)}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={busy || !canEdit || preview.executable === false} onClick={() => void run(async () => {
-              if (Date.parse(preview.expires_at) <= Date.now()) throw new Error('Подготовка истекла. Проверьте действие снова.');
-              await aiAssistantService.executeAction(conversation.id, preview);
-              setPreview(null);
-              const history = await aiAssistantService.getHistory(conversation.id);
-              setMessages(history.items);
-              setHistoryMeta(history.meta);
-            })}>Подтверждаю изменение</Button>
-            <Button type="button" variant="outline" disabled={busy || !canEdit} onClick={() => void cancelPreparedAction()}>Отменить действие</Button>
+            <Button type="button" disabled={busy || !canEdit || preview.executable === false} onClick={() => void resolvePreparedAction('execute')}>Подтверждаю изменение</Button>
+            <Button type="button" variant="outline" disabled={busy || !canEdit} onClick={() => void resolvePreparedAction('cancel')}>Отменить действие</Button>
             <Button type="button" variant="ghost" disabled={busy} onClick={() => setPreview(null)}>Закрыть предпросмотр</Button>
           </div>
         </div>}
