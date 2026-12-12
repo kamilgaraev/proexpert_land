@@ -84,7 +84,7 @@ const YandexMetrika = ({ counterId, enableWebvisor = false, enableClickmap = fal
     loadMetrika();
     const marketing = mode === 'marketing';
     window.ym?.(counterId, 'init', {
-      ssr: true, defer: true,
+      defer: true,
       clickmap: marketing && enableClickmap,
       trackLinks: false,
       accurateTrackBounce: marketing && enableAccurateTrackBounce,

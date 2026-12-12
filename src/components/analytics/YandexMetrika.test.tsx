@@ -87,13 +87,17 @@ describe('YandexMetrika', () => {
     expect(window.ym).not.toHaveBeenCalled();
   });
 
-  it('инициализирует параметры нового счетчика без trackHash', () => {
+  it('инициализирует общий tag.js без серверной конфигурации и автоматических просмотров', () => {
     renderMetrika();
 
     const script = document.querySelector('#prohelper-yandex-metrika');
     expect(script?.getAttribute('src')).toBe('https://mc.yandex.ru/metrika/tag.js');
-    expect(window.ym).toHaveBeenCalledWith(110599591, 'init', expect.objectContaining({ ssr: true, defer: true, ecommerce: false, webvisor: false, trackLinks: false }));
-    expect(vi.mocked(window.ym!).mock.calls[0][2]).not.toHaveProperty('trackHash');
+    expect(window.ym).toHaveBeenCalledWith(110599591, 'init', expect.objectContaining({
+      defer: true, ecommerce: false, webvisor: false, trackLinks: false,
+    }));
+    const options = vi.mocked(window.ym!).mock.calls[0][2];
+    expect(options).not.toHaveProperty('ssr');
+    expect(options).not.toHaveProperty('trackHash');
   });
 
   it('учитывает регистрацию без записи формы и приватного URL', () => {
