@@ -11,6 +11,7 @@ type LandingResponse<T> = { success: boolean; message?: string; data: T; meta?: 
 const assistantBaseUrl = API_URL.replace(/\/landing$/, '') + '/ai-assistant';
 const contractVersion = 1;
 export class AssistantApiError extends Error { constructor(message: string, public status: number, public code?: string) { super(message); } }
+export class AssistantActionEndedError extends Error {}
 const request = async <T>(path: string, options: RequestInit = {}): Promise<LandingResponse<T>> => {
   const response = await fetch(`${assistantBaseUrl}${path}`, { ...options, headers: { ...getJsonAuthHeaders(), ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
   const payload = await response.json().catch(() => ({})) as Partial<LandingResponse<T>>;
@@ -213,7 +214,10 @@ export const aiAssistantService = {
       if (error instanceof AssistantApiError && error.status !== 404) throw error;
       throw new Error('Не удалось отменить действие. Повторите попытку или закройте предпросмотр.');
     });
-    if (data?.status === 'executed') throw new Error('Действие уже выполнено.');
+    if (data?.status === 'executed') throw new AssistantActionEndedError('Действие уже выполнено.');
+    if (data?.status === 'expired' || data?.status === 'conflict' || data?.status === 'failed') {
+      throw new AssistantActionEndedError('Предпросмотр недействителен. Проверьте действие снова.');
+    }
     if (data?.status !== 'cancelled') throw new Error('Сервер не подтвердил отмену действия.');
   },
 };
