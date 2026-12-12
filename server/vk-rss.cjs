@@ -47,19 +47,26 @@ const coverMedia = (article, cover) => cover ? [
   `      <media:content url="${escapeXml(coverUrl(article, cover))}" type="image/jpeg" medium="image" fileSize="${cover.data.length}" />`,
 ].join('\n') : null;
 
-const renderVkRssXml = (articles, now, covers) => {
+const selectArticles = (articles, now) => {
   const ids = new Set();
   const urls = new Set();
+  return [...articles].sort((a, b) => publicationTime(b?.published_at) - publicationTime(a?.published_at))
+    .filter((article) => {
+      if (!eligibleArticle(article, now)) return false;
+      const url = canonicalUrl(article);
+      if (ids.has(article.id) || urls.has(url)) return false;
+      ids.add(article.id);
+      urls.add(url);
+      return true;
+    });
+};
+
+const renderVkRssXml = (articles, covers) => {
   const items = [];
-  for (const article of [...articles].sort((a, b) => publicationTime(b?.published_at) - publicationTime(a?.published_at))) {
-    if (!eligibleArticle(article, now)) continue;
+  for (const article of articles) {
     const publishedAt = publicationTime(article.published_at);
     const url = canonicalUrl(article);
     const title = shortText(article.title, 200, false);
-    if (!Number.isSafeInteger(article.id) || article.id <= 0 || !url || !title
-      || ids.has(article.id) || urls.has(url)) continue;
-    ids.add(article.id);
-    urls.add(url);
     items.push([
       '    <item>',
       `      <title>${escapeXml(title)}</title>`,
@@ -121,13 +128,12 @@ const createVkRssXml = async ({ apiBase, fetchImpl = globalThis.fetch, now = Dat
     const batch = await Promise.all(candidates.slice(offset, offset + 4).map((slug) => read(`articles/${encodeURIComponent(slug)}`, true)));
     articles.push(...batch);
   }
+  const selected = selectArticles(articles, now);
   const covers = new Map();
-  for (const article of articles) {
-    if (eligibleArticle(article, now) && !covers.has(article.id)) {
-      covers.set(article.id, await getVkRssCover(article, { fetchImpl }));
-    }
+  for (const article of selected) {
+    covers.set(article.id, await getVkRssCover(article, { fetchImpl }));
   }
-  return renderVkRssXml(articles, now, covers);
+  return renderVkRssXml(selected, covers);
 };
 
 const respondWithVkRss = async (req, res, options = {}) => {

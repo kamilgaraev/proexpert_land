@@ -145,6 +145,29 @@ describe('RSS для ВК', () => {
     expect(parse(await createVkRssXml({ fetchImpl, now })).querySelectorAll('item')).toHaveLength(0);
   });
 
+  it('согласует карточку и обложку после сортировки и удаления дублей', async () => {
+    const records = [
+      article({ slug: 'old-slug', published_at: '2026-12-12T14:42:00Z' }),
+      article({ slug: 'new-slug', published_at: '2026-12-12T14:50:00Z', featured_image: 'https://s3.twcstorage.ru/prohelper-storage/new-cover.webp' }),
+      article({ id: 69, slug: 'canonical-copy', canonical_url: '/blog/new-slug' }),
+    ];
+    const otherWebp = await sharp({ create: { width: 160, height: 90, channels: 3, background: '#fa3423' } }).webp().toBuffer();
+    const api = source(records);
+    const fetchImpl = vi.fn(async (url, options) => url.endsWith('/new-cover.webp')
+      ? new Response(otherWebp, { headers: { 'Content-Type': 'image/webp' } }) : api(url, options));
+    const doc = parse(await createVkRssXml({ fetchImpl, now }));
+    expect(doc.querySelectorAll('item')).toHaveLength(1);
+    expect(doc.querySelector('item link').textContent).toContain('/blog/new-slug');
+    const path = new URL(doc.querySelector('enclosure').getAttribute('url')).pathname;
+    const res = { writeHead: vi.fn(), end: vi.fn() };
+    await respondWithVkRssCover({ method: 'GET', url: path }, res, { fetchImpl, now });
+    expect(res.writeHead.mock.calls[0][0]).toBe(200);
+    const pixels = await sharp(res.end.mock.calls[0][0]).raw().toBuffer();
+    expect(pixels[0]).toBeGreaterThan(200);
+    expect(pixels[1]).toBeLessThan(100);
+    expect(pixels[2]).toBeLessThan(100);
+  });
+
   it('не выдаёт JPEG для закрытой статьи или неверного отпечатка', async () => {
     const doc = parse(await createVkRssXml({ fetchImpl: source([article()]), now }));
     const path = new URL(doc.querySelector('enclosure').getAttribute('url')).pathname;
