@@ -1,12 +1,23 @@
 // @vitest-environment node
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { once } from 'node:events';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 import sharp from 'sharp';
+
+const fetchLocal = (url, options = {}) => new Promise((resolve, reject) => {
+  const req = request(url, { method: options.method || 'GET' }, (res) => {
+    const chunks = [];
+    res.on('data', (chunk) => chunks.push(chunk));
+    res.on('error', reject);
+    res.on('end', () => resolve(new Response(Buffer.concat(chunks), { status: res.statusCode, headers: res.headers })));
+  });
+  req.on('error', reject);
+  req.end();
+});
 
 const require = createRequire(import.meta.url);
 const { createVkRssXml, respondWithVkRss, respondWithVkRssCover, VK_RSS_START_AT } = require('../../server/vk-rss.cjs');
@@ -251,24 +262,24 @@ describe('RSS для ВК', () => {
     await once(server, 'listening');
     try {
       const url = `http://127.0.0.1:${server.address().port}/blog/vk-rss.xml`;
-      const response = await fetch(url + '?source=vk');
+      const response = await fetchLocal(url + '?source=vk');
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toBe('application/rss+xml; charset=utf-8');
       expect(response.headers.get('set-cookie')).toBeNull();
       expect(parse(await response.text()).querySelectorAll('item')).toHaveLength(0);
-      const head = await fetch(url, { method: 'HEAD' });
+      const head = await fetchLocal(url, { method: 'HEAD' });
       expect(head.status).toBe(200);
       expect(await head.text()).toBe('');
-      expect((await fetch(url, { method: 'POST' })).status).toBe(405);
+      expect((await fetchLocal(url, { method: 'POST' })).status).toBe(405);
       const doc = parse(await createVkRssXml({ fetchImpl: source([article()]), now }));
       const coverPath = new URL(doc.querySelector('enclosure').getAttribute('url')).pathname;
-      const jpeg = await fetch(url.replace('/blog/vk-rss.xml', coverPath));
+      const jpeg = await fetchLocal(url.replace('/blog/vk-rss.xml', coverPath));
       expect(jpeg.status).toBe(200);
       expect(jpeg.headers.get('content-type')).toBe('image/jpeg');
       const buffer = Buffer.from(await jpeg.arrayBuffer());
       expect(buffer.length).toBe(Number(jpeg.headers.get('content-length')));
       expect((await sharp(buffer).metadata()).format).toBe('jpeg');
-      const imageHead = await fetch(url.replace('/blog/vk-rss.xml', coverPath), { method: 'HEAD' });
+      const imageHead = await fetchLocal(url.replace('/blog/vk-rss.xml', coverPath), { method: 'HEAD' });
       expect(imageHead.status).toBe(200);
       expect(await imageHead.text()).toBe('');
       expect(renderPage).not.toHaveBeenCalled();
