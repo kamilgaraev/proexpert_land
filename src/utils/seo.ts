@@ -5,7 +5,7 @@ import {
   marketingCapabilityMatrix,
   marketingCompany,
   marketingFaqs,
-  commercialBillingPeriods,
+  getCommercialBillingPeriods,
   commercialTerms,
   freeFoundationOffer,
   fullSuiteOffer,
@@ -18,6 +18,7 @@ import {
   resolveMarketingCanonicalPath,
   resolveMarketingSeoKey,
 } from '@/data/marketingRegistry';
+import { isNewYearOfferActive } from '@/data/marketing/newYearOffer';
 
 export interface PageSEOData {
   pageKey: string;
@@ -303,6 +304,8 @@ export const generateOrganizationSchema = () => ({
 });
 
 const buildPackageOffers = () => {
+  const newYear = isNewYearOfferActive();
+  const periods = getCommercialBillingPeriods(newYear);
   const packageOffers = marketingPackages.flatMap((item) => {
     const isNonStablePackage = item.maturityNote
       ? /beta|alpha|early[_\s-]?access|coming[_\s-]?soon|бета|пилот|ранн(?:ий|яя|ее|ие|его|ему|им|их|ими|ем)|по мере готовности/i.test(item.maturityNote)
@@ -320,7 +323,7 @@ const buildPackageOffers = () => {
   });
 
   function createPaidOffers(slug: string, name: string, description: string, monthlyPrice: number, anchor: string) {
-    return commercialBillingPeriods.map((period) => {
+    return periods.map((period) => {
       const price = `${getCommercialPeriodPrice(monthlyPrice, period).price}`;
 
       return {
@@ -328,6 +331,7 @@ const buildPackageOffers = () => {
         '@id': `${BASE_URL}/pricing#offer-${slug}-${period.id}`,
         url: `${BASE_URL}/pricing#${anchor}`,
         name: `${name} — ${period.label}`,
+        ...(newYear && period.months > 1 ? { priceValidUntil: '2027-01-10' } : {}),
         availability: 'https://schema.org/InStock',
         category: 'Коммерческая модель МОСТ',
         description: `${description} Оплата сразу за ${period.label}.${

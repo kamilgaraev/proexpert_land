@@ -1,4 +1,5 @@
 import type { MarketingAdvancedOffer, MarketingPackage } from '@/types/marketing';
+import { newYearDiscounts } from './newYearOffer';
 
 export const marketingPackageCatalogSource = 'Backend МОСТ: config/Packages/*.json, config/commercial_offers.php, config/module_packages.php';
 
@@ -172,7 +173,16 @@ export const commercialBillingPeriods = [
   { id: '12_months', label: '12 месяцев', months: 12, discountPercent: 10, duration: 'P12M', quantity: 12, unitCode: 'MON' },
 ] as const;
 
-export type CommercialPricingPeriod = (typeof commercialBillingPeriods)[number];
+const newYearPeriods = [
+  commercialBillingPeriods[0],
+  { ...commercialBillingPeriods[1], discountPercent: newYearDiscounts.halfYear },
+  { ...commercialBillingPeriods[2], discountPercent: newYearDiscounts.year },
+] as const;
+
+export const getCommercialBillingPeriods = (newYear: boolean) =>
+  newYear ? newYearPeriods : commercialBillingPeriods;
+
+export type CommercialPricingPeriod = ReturnType<typeof getCommercialBillingPeriods>[number];
 
 export const getCommercialPeriodPrice = (monthlyPrice: number, period: CommercialPricingPeriod) => {
   const regularPriceMinor = Math.round(monthlyPrice * 100) * period.months;

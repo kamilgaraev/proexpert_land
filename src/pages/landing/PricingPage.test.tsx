@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -6,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PricingPage from "./PricingPage";
 
 vi.mock("@/hooks/useAnalytics", () => ({
@@ -14,7 +15,14 @@ vi.mock("@/hooks/useAnalytics", () => ({
 }));
 vi.mock("@/hooks/useSEO", () => ({ useSEO: vi.fn() }));
 vi.mock("@/components/landing/ContactForm", () => ({ default: () => null }));
-afterEach(cleanup);
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T20:59:59Z"));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const renderPricing = () => {
   render(
@@ -30,6 +38,24 @@ const toggle = (name: string) => {
 };
 
 describe("Pricing package selection", () => {
+  it("обновляет скидки по Москве и сохраняет набор и срок в открытой вкладке", () => {
+    vi.setSystemTime(new Date("2027-01-10T20:59:59Z"));
+    const summary = renderPricing();
+    toggle("Рабочий вход");
+    fireEvent.click(screen.getByRole("radio", { name: "6 месяцев Скидка 7%" }));
+    expect(summary.getByText("222 642 ₽", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("445 842 ₽")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "12 месяцев Скидка 12%" }));
+    expect(summary.getByText("421 344 ₽", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("843 744 ₽")).toBeInTheDocument();
+    expect(screen.getByText(/10 января 2027/)).toBeInTheDocument();
+
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(screen.getByRole("radio", { name: "12 месяцев Скидка 10%" })).toBeChecked();
+    expect(summary.getByText("430 920 ₽", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.queryByText(/10 января 2027/)).not.toBeInTheDocument();
+  });
+
   it("пересчитывает весь набор, строки пакетов и полный комплект на 6 и 12 месяцев", () => {
     const summary = renderPricing();
     toggle("Снабжение и склад");

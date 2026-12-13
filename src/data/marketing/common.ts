@@ -4,6 +4,7 @@ import type {
   MarketingSeoMeta,
   MarketingSurfaceMeta,
 } from "@/types/marketing";
+import { isNewYearOfferActive, newYearDiscounts } from "./newYearOffer";
 
 export const marketingPaths = {
   home: "/",
@@ -79,8 +80,11 @@ export const marketingSeo: Record<string, MarketingSeoMeta> = {
   },
   pricing: {
     title: "Цены и пакеты системы МОСТ для строительства",
-    description:
-      "Сравните пакеты МОСТ для одной организации. Оплата за 30 дней, 6 месяцев со скидкой 5% или 12 месяцев со скидкой 10%. Бесплатная основа без ограничения срока.",
+    get description() {
+      return isNewYearOfferActive()
+        ? `До 10 января включительно в МОСТ можно подключить пакеты на 6 месяцев со скидкой ${newYearDiscounts.halfYear}% или на 12 месяцев со скидкой ${newYearDiscounts.year}%. Сравните цены для вашей организации.`
+        : "Сравните пакеты МОСТ для одной организации. Оплата за 30 дней, 6 месяцев со скидкой 5% или 12 месяцев со скидкой 10%. Бесплатная основа без ограничения срока.";
+    },
     keywords:
       "пакеты МОСТ, стоимость системы для строительства, программа для строительной компании цена, полный комплект МОСТ",
   },
