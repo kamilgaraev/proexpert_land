@@ -324,18 +324,20 @@ const buildPackageOffers = () => {
 
   function createPaidOffers(slug: string, name: string, description: string, monthlyPrice: number, anchor: string) {
     return periods.map((period) => {
-      const price = `${getCommercialPeriodPrice(monthlyPrice, period).price}`;
+      const entryPrice = slug === commercialTerms.entrySlug ? monthlyPrice : 0;
+      const periodPrice = getCommercialPeriodPrice(monthlyPrice, period, entryPrice);
+      const price = String(periodPrice.price);
 
       return {
         '@type': 'Offer',
         '@id': `${BASE_URL}/pricing#offer-${slug}-${period.id}`,
         url: `${BASE_URL}/pricing#${anchor}`,
         name: `${name} — ${period.label}`,
-        ...(newYear && period.months > 1 ? { priceValidUntil: '2027-01-10' } : {}),
+        ...(newYear && periodPrice.savings > 0 ? { priceValidUntil: '2027-01-10' } : {}),
         availability: 'https://schema.org/InStock',
         category: 'Коммерческая модель МОСТ',
         description: `${description} Оплата сразу за ${period.label}.${
-          period.discountPercent > 0 ? ` Скидка за срок ${period.discountPercent}%.` : ''
+          periodPrice.savings > 0 ? ` Скидка ${period.discountPercent}%.` : ''
         }`,
         price,
         priceCurrency: 'RUB',

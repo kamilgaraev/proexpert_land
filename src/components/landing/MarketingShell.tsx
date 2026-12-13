@@ -25,8 +25,9 @@ const MarketingShell = ({ children }: MarketingShellProps) => {
       {newYear && (pathname === "/" || pricing) && (
         <a className="most-new-year" href={pricing ? "#constructor" : "/pricing#constructor"}>
           <strong>Новогодние скидки</strong>
-          <span>
-            <b>{newYearDiscounts.halfYear}%</b> на полгода и <b>{newYearDiscounts.year}%</b> на год
+          <span className="most-new-year-terms">
+            <span><b>{newYearDiscounts.entry}%</b> на «Рабочий вход» за 30 дней</span>
+            <span><b>{newYearDiscounts.halfYear}%</b> на полгода и <b>{newYearDiscounts.year}%</b> на год</span>
           </span>
           <span className="most-new-year-date">По 10 января <ArrowRightIcon aria-hidden="true" /></span>
         </a>

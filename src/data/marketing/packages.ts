@@ -174,7 +174,7 @@ export const commercialBillingPeriods = [
 ] as const;
 
 const newYearPeriods = [
-  commercialBillingPeriods[0],
+  { ...commercialBillingPeriods[0], discountPercent: newYearDiscounts.entry },
   { ...commercialBillingPeriods[1], discountPercent: newYearDiscounts.halfYear },
   { ...commercialBillingPeriods[2], discountPercent: newYearDiscounts.year },
 ] as const;
@@ -184,9 +184,10 @@ export const getCommercialBillingPeriods = (newYear: boolean) =>
 
 export type CommercialPricingPeriod = ReturnType<typeof getCommercialBillingPeriods>[number];
 
-export const getCommercialPeriodPrice = (monthlyPrice: number, period: CommercialPricingPeriod) => {
+export const getCommercialPeriodPrice = (monthlyPrice: number, period: CommercialPricingPeriod, entryPrice = 0) => {
   const regularPriceMinor = Math.round(monthlyPrice * 100) * period.months;
-  const priceMinor = Math.round(regularPriceMinor * (100 - period.discountPercent) / 100);
+  const discountBase = period.id === '30_days' ? Math.round(entryPrice * 100) : regularPriceMinor;
+  const priceMinor = regularPriceMinor - discountBase + Math.round(discountBase * (100 - period.discountPercent) / 100);
 
   return {
     price: priceMinor / 100,

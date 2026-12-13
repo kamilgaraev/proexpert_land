@@ -42,20 +42,26 @@ const PricingPage = () => {
   }, [trackPageView, trackPricingView]);
 
   const selection = getCommercialSelection(Array.from(selectedPackageSlugs));
-  const selectionPrice = getCommercialPeriodPrice(selection.total, billingPeriod);
+  const entryPackage = commercialPackages.find(
+    (item) => item.slug === commercialTerms.entrySlug,
+  );
+  const entryPrice = entryPackage?.price ?? 0;
+  const selectionPrice = getCommercialPeriodPrice(
+    selection.total,
+    billingPeriod,
+    selection.selectedSlugs.includes(commercialTerms.entrySlug) ? entryPrice : 0,
+  );
   const suitePrice = getCommercialPeriodPrice(fullSuiteOffer.price, billingPeriod);
   const separateSuitePrice = getCommercialPeriodPrice(
     fullSuiteOffer.separatePrice,
     billingPeriod,
+    entryPrice,
   );
   const intent = serializeCommercialIntent(selection.selectedSlugs);
   const registrationHref = intent
     ? `/register?packages=${intent}`
     : "/register";
 
-  const entryPackage = commercialPackages.find(
-    (item) => item.slug === commercialTerms.entrySlug,
-  );
   const contourPackages = commercialPackages.filter(
     (item) => item.slug !== commercialTerms.entrySlug,
   );
@@ -153,9 +159,11 @@ const PricingPage = () => {
                   />
                   <span>{period.label}</span>
                   <span className="most-billing-period-discount">
-                    {period.discountPercent > 0
-                      ? `Скидка ${period.discountPercent}%`
-                      : "Без скидки"}
+                    {period.discountPercent === 0
+                      ? "Без скидки"
+                      : period.id === "30_days"
+                        ? `${period.discountPercent}% на «Рабочий вход»`
+                        : `Скидка ${period.discountPercent}%`}
                   </span>
                 </label>
               ))}
@@ -163,12 +171,11 @@ const PricingPage = () => {
             <p id="billing-period-note">
               {newYear ? (
                 <>
-                  Оформите заказ в личном кабинете до конца 10 января 2027 года
-                  по Москве. При подключении пакетов или выборе «Продлить подписку»
-                  на 6 или 12 месяцев скидка применится автоматически. Цены указаны
-                  за весь срок. Акция распространяется и на полный комплект.
-                  Для дополнительных ресурсов, автопродления и докупки до конца
-                  текущего срока действуют обычные цены.
+                  По 10 января 2027 года включительно (МСК) скидка на 30 дней
+                  действует только на «Рабочий вход». На 6 и 12 месяцев — на весь
+                  набор или полный комплект. Скидки не суммируются. При подключении
+                  и продлении вручную скидка применится автоматически. Дополнительные
+                  ресурсы, автопродление и докупка до конца срока — по обычным ценам.
                 </>
               ) : (
                 <>Цены ниже — за весь выбранный срок при оплате сразу.
@@ -208,7 +215,10 @@ const PricingPage = () => {
                     </span>
                   </span>
                   <span className="most-package-price">
-                    <strong>{formatPrice(getCommercialPeriodPrice(entryPackage.price, billingPeriod).price)}</strong>
+                    {newYear && billingPeriod.id === "30_days" && (
+                      <s>{formatPrice(entryPrice)}</s>
+                    )}
+                    <strong>{formatPrice(getCommercialPeriodPrice(entryPrice, billingPeriod, entryPrice).price)}</strong>
                     <span>за {billingPeriod.label}</span>
                   </span>
                 </label>
@@ -260,7 +270,9 @@ const PricingPage = () => {
                   <>
                     <span>Без скидки — {formatPrice(selectionPrice.regularPrice)}</span>
                     <span className="most-period-savings">
-                      Скидка {billingPeriod.discountPercent}% — экономия{" "}
+                      {billingPeriod.id === "30_days"
+                        ? `${billingPeriod.discountPercent}% на «Рабочий вход»`
+                        : `Скидка ${billingPeriod.discountPercent}%`} — экономия{" "}
                       {formatPrice(selectionPrice.savings)}
                     </span>
                   </>
@@ -271,7 +283,9 @@ const PricingPage = () => {
                   {selection.selectedPackages.map((item) => (
                     <li key={item.slug}>
                       <span>{item.name}</span>
-                      <span>{formatPrice(getCommercialPeriodPrice(item.price, billingPeriod).price)}</span>
+                      <span>{formatPrice(getCommercialPeriodPrice(
+                        item.price, billingPeriod, item.slug === commercialTerms.entrySlug ? entryPrice : 0,
+                      ).price)}</span>
                     </li>
                   ))}
                 </ul>
@@ -387,7 +401,9 @@ const PricingPage = () => {
                 </span>
               </summary>
               <p>
-                Выберите 30 дней, 6 или 12 календарных месяцев. При оплате
+                Выберите 30 дней, 6 или 12 календарных месяцев.{" "}
+                {newYear && `На 30 дней скидка ${periods[0].discountPercent}% действует только на «Рабочий вход». `}
+                При оплате
                 за 6 месяцев скидка {periods[1].discountPercent}%, за 12 месяцев — {periods[2].discountPercent}%. Весь срок
                 оплачивается сразу. Если добавить пакет в
                 середине текущего периода, сумма рассчитывается за оставшееся
