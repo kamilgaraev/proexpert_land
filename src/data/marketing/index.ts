@@ -15,6 +15,7 @@ export {
   commercialTerms,
   freeFoundationOffer,
   fullSuiteOffer,
+  getCommercialBillingPeriods,
   getCommercialPeriodPrice,
   getCommercialSelection,
   marketingAdvancedOffers,

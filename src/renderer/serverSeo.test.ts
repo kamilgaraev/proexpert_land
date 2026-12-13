@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildServerSeoPayload } from '@/renderer/serverSeo';
 import { generateArticleSchema } from '@/utils/seo';
 
@@ -17,6 +17,7 @@ const getGraphTypes = (structuredDataTag: string) =>
   parseStructuredDataGraph(structuredDataTag)['@graph'].map((node) => node['@type']);
 
 describe('buildServerSeoPayload', () => {
+  afterEach(() => { vi.useRealTimers(); });
   it('keeps holding SEO and aliases on the requested hostname', () => {
     const host = 'company.xn--1-xtbgmf.xn--p1ai';
     const payload = buildServerSeoPayload('/features', { title: 'Published title', statusCode: 200, noIndex: false }, host);
@@ -87,6 +88,7 @@ describe('buildServerSeoPayload', () => {
   });
 
   it('отдаёт скидки и полные цены долгих периодов в JSON-LD до гидратации', () => {
+    vi.useFakeTimers().setSystemTime(new Date('2027-01-10T21:00:00Z'));
     const payload = buildServerSeoPayload('/pricing');
     const product = parseStructuredDataGraph(payload.structuredDataTag)['@graph']
       .find((node) => node['@type'] === 'Product');
@@ -98,6 +100,20 @@ describe('buildServerSeoPayload', () => {
       .toMatchObject({ price: '227430', priceCurrency: 'RUB', priceSpecification: { billingDuration: 'P6M' } });
     expect(offers.find((offer) => offer.name === 'Полный комплект — 12 месяцев'))
       .toMatchObject({ price: '862920', priceCurrency: 'RUB', priceSpecification: { billingDuration: 'P12M' } });
+  });
+
+  it('обновляет цены и срок действия в JSON-LD с начала новогодней акции', () => {
+    vi.useFakeTimers().setSystemTime(new Date('2026-12-12T21:00:00Z'));
+    const payload = buildServerSeoPayload('/pricing');
+    const product = parseStructuredDataGraph(payload.structuredDataTag)['@graph'].find((node) => node['@type'] === 'Product');
+    const offers = product?.offers as Array<Record<string, unknown>>;
+    expect(payload.allMeta).toContain('6 месяцев со скидкой 7%');
+    expect(payload.allMeta).toContain('12 месяцев со скидкой 12%');
+    expect(offers.find((offer) => offer.name === 'Рабочий вход — 6 месяцев'))
+      .toMatchObject({ price: '222642', priceValidUntil: '2027-01-10' });
+    expect(offers.find((offer) => offer.name === 'Полный комплект — 12 месяцев'))
+      .toMatchObject({ price: '843744', priceValidUntil: '2027-01-10' });
+    expect(offers.find((offer) => offer.name === 'Рабочий вход — 30 дней')).not.toHaveProperty('priceValidUntil');
   });
 
   it('renders cluster schema for commercial landing pages', () => {

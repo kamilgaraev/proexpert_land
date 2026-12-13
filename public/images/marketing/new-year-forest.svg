@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 76" fill="none">
+  <defs>
+    <path id="star" d="M0-6 1-1 6 0 1 1 0 6-1 1-6 0-1-1Z" fill="#ffdb92"/>
+    <g id="tree">
+      <path d="M0 0-9 16H-5L-15 29H-9L-21 45H21L9 29H15L5 16H9Z" fill="currentColor"/>
+      <path d="M-9 16 0 0 9 16 0 10ZM-15 29-5 16-8 24 0 21ZM21 45 9 29 12 39 5 37Z" fill="#cee7eb"/>
+    </g>
+    <linearGradient id="snow">
+      <stop stop-color="#a8ccda" stop-opacity="0"/><stop offset=".65" stop-color="#a8ccda"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#d5ecf1" stroke-width="2" stroke-linecap="round" stroke-dasharray=".1 21 1 44 .1 36">
+    <path d="M9 10H330M38 31H330M18 48H330"/>
+    <path d="M22 22H330M73 40H330M6 62H330" opacity=".65"/>
+  </g>
+  <use href="#star" x="48" y="30"/><use href="#star" x="139" y="12"/><use href="#star" x="248" y="32"/>
+  <path d="M0 76Q95 58 152 62T330 49V76Z" fill="url(#snow)"/>
+  <g color="#2a6274">
+    <use href="#tree" x="113" y="20"/><use href="#tree" transform="translate(156 29) scale(.8)"/>
+    <use href="#tree" x="265" y="18"/><use href="#tree" transform="translate(318 21) scale(1.2)"/>
+  </g>
+  <g color="#398783">
+    <use href="#tree" transform="translate(79 40) scale(.7)"/><use href="#tree" transform="translate(138 38) scale(.8)"/>
+    <use href="#tree" transform="translate(193 10) scale(1.4)"/>
+    <use href="#tree" transform="translate(234 44) scale(.7)"/>
+    <use href="#tree" transform="translate(289 24) scale(1.2)"/>
+  </g>
+  <path d="m193 3 2 5 5 .4-4 3.5 1 5.1-4-2.7-4 2.7 1-5.1-4-3.5 5-.4Z" fill="#ffc365"/>
+  <path stroke="#ffce74" stroke-width="4" stroke-linecap="round" stroke-dasharray=".1 8" d="M184 30Q194 35 202 26M179 44Q194 51 208 40M170 58Q195 68 215 54"/>
+  <path stroke="#fc7c39" stroke-width="5" stroke-linecap="round" d="M199 38h.1M185 54h.1M206 51h.1M194 26h.1"/>
+  <path d="M18 76Q91 62 183 71T330 58V76Z" fill="url(#snow)"/>
+  <path d="M91 76Q124 66 181 72T268 69Q304 61 330 63V76Z" fill="#eff9f7"/>
+  <path d="M130 0Q207 34 251 0Q287 26 330 12" stroke="#688892"/>
+  <path d="M136 3Q204 33 251 0Q287 26 330 12" stroke="#ffcc7b" stroke-width="3.6" stroke-linecap="round" stroke-dasharray=".1 12"/>
+</svg>

@@ -94,6 +94,7 @@ const BillingPage = () => {
   const [billingPeriod, setBillingPeriod] = useState<CommercialBillingPeriod>('30_days');
   const [renewSubscription, setRenewSubscription] = useState(false);
   const [quote, setQuote] = useState<CommercialQuote | null>(null);
+  const [quoteRevision, setQuoteRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [resourceQuantities, setResourceQuantities] = useState<Record<string, number>>({});
@@ -299,7 +300,7 @@ const BillingPage = () => {
       }
     }, 220);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [billingPeriod, fullSuite, isCorporate, loading, packages.length, renewSubscription, renewal?.status, renewal?.billingPeriod, selected, selectedResourceAddons]);
+  }, [billingPeriod, fullSuite, isCorporate, loading, packages.length, quoteRevision, renewSubscription, renewal?.status, renewal?.billingPeriod, selected, selectedResourceAddons]);
 
   const verifyOrder = useCallback(async (orderId: string, signal?: AbortSignal) => {
     setPaymentState('waiting');
@@ -460,7 +461,13 @@ const BillingPage = () => {
       await trackFunnelEventBeforeLeave('payment_started', { kind: 'checkout', billing_period: quote.billingPeriod });
       window.location.assign(checkout.confirmationUrl);
     } catch (requestError) {
-      setActionError(errorText(requestError));
+      if (requestError instanceof CommercialApiError && requestError.status === 409) {
+        setQuote(null);
+        setQuoteRevision((revision) => revision + 1);
+        setActionError('Не удалось оформить заказ. Проверьте новый расчёт и статус предыдущих счетов перед повторной оплатой.');
+      } else {
+        setActionError(errorText(requestError));
+      }
     } finally {
       setActionBusy(null);
     }
@@ -732,8 +739,8 @@ const BillingPage = () => {
                 setActionError(null);
               }}>
                 <option value="30_days">30 дней — без скидки</option>
-                <option value="6_months">6 месяцев — скидка 5%</option>
-                <option value="12_months">12 месяцев — скидка 10%</option>
+                <option value="6_months">6 месяцев</option>
+                <option value="12_months">12 месяцев</option>
               </select>
               <p className="text-xs leading-5 text-slate-500">{renewSubscription ? 'Оплаченный остаток сохранится. Новый срок добавится к дате окончания подписки. Продлеваются текущие пакеты; дополнительные ресурсы оплачиваются отдельно.' : currentPaidSlugs.length > 0 ? 'Новые пакеты подключаются до конца оплаченного периода. Чтобы выбрать другой срок, нажмите «Продлить подписку».' : 'Оплата за весь срок сразу. Скидка действует на пакеты, включая полный комплект. Дополнительные ресурсы оплачиваются без скидки.'}</p>
             </div>

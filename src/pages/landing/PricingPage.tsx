@@ -6,7 +6,7 @@ import {
   PageHero,
 } from "@/components/marketing/MarketingPrimitives";
 import {
-  commercialBillingPeriods,
+  getCommercialBillingPeriods,
   commercialPackages,
   commercialTerms,
   freeFoundationOffer,
@@ -18,15 +18,17 @@ import {
 } from "@/data/marketingRegistry";
 import useAnalytics from "@/hooks/useAnalytics";
 import { useSEO } from "@/hooks/useSEO";
+import { useNewYearOffer } from "@/hooks/useNewYearOffer";
 import { serializeCommercialIntent } from "@/utils/commercialIntent";
 import "@/styles/marketing-pricing.css";
 
 const formatPrice = (value: number) => `${value.toLocaleString("ru-RU")} ₽`;
 
 const PricingPage = () => {
-  const [billingPeriod, setBillingPeriod] = useState<CommercialPricingPeriod>(
-    commercialBillingPeriods[0],
-  );
+  const newYear = useNewYearOffer();
+  const periods = getCommercialBillingPeriods(newYear);
+  const [periodId, setPeriodId] = useState<CommercialPricingPeriod["id"]>("30_days");
+  const billingPeriod = periods.find((period) => period.id === periodId) ?? periods[0];
   const [selectedPackageSlugs, setSelectedPackageSlugs] = useState<Set<string>>(
     new Set(),
   );
@@ -137,7 +139,7 @@ const PricingPage = () => {
           >
             <legend>Период оплаты</legend>
             <div className="most-billing-period-options">
-              {commercialBillingPeriods.map((period) => (
+              {periods.map((period) => (
                 <label
                   key={period.id}
                   className={billingPeriod.id === period.id ? "is-selected" : ""}
@@ -147,7 +149,7 @@ const PricingPage = () => {
                     name="billing-period"
                     value={period.id}
                     checked={billingPeriod.id === period.id}
-                    onChange={() => setBillingPeriod(period)}
+                    onChange={() => setPeriodId(period.id)}
                   />
                   <span>{period.label}</span>
                   <span className="most-billing-period-discount">
@@ -159,8 +161,19 @@ const PricingPage = () => {
               ))}
             </div>
             <p id="billing-period-note">
-              Цены ниже — за весь выбранный срок при оплате сразу.
-              Скидка действует на рабочий вход, контуры и полный комплект.
+              {newYear ? (
+                <>
+                  Оформите заказ в личном кабинете до конца 10 января 2027 года
+                  по Москве. При подключении пакетов или выборе «Продлить подписку»
+                  на 6 или 12 месяцев скидка применится автоматически. Цены указаны
+                  за весь срок. Акция распространяется и на полный комплект.
+                  Для дополнительных ресурсов, автопродления и докупки до конца
+                  текущего срока действуют обычные цены.
+                </>
+              ) : (
+                <>Цены ниже — за весь выбранный срок при оплате сразу.
+                  Скидка действует на рабочий вход, контуры и полный комплект.</>
+              )}
             </p>
           </fieldset>
           <div className="most-package-constructor">
@@ -375,7 +388,7 @@ const PricingPage = () => {
               </summary>
               <p>
                 Выберите 30 дней, 6 или 12 календарных месяцев. При оплате
-                за 6 месяцев скидка 5%, за 12 месяцев — 10%. Весь срок
+                за 6 месяцев скидка {periods[1].discountPercent}%, за 12 месяцев — {periods[2].discountPercent}%. Весь срок
                 оплачивается сразу. Если добавить пакет в
                 середине текущего периода, сумма рассчитывается за оставшееся
                 время. После оплаты новый доступ активируется на выбранный срок.
