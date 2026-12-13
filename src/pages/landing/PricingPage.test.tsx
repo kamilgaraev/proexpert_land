@@ -38,22 +38,43 @@ const toggle = (name: string) => {
 };
 
 describe("Pricing package selection", () => {
+  it("снижает цену рабочего входа на 30 дней один раз, не удешевляя контуры и комплект", () => {
+    vi.setSystemTime(new Date("2026-12-12T21:00:00Z"));
+    const summary = renderPricing();
+    expect(screen.getByRole("radio", { name: /30 дней.*5%.*Рабочий вход/ })).toBeChecked();
+    expect(summary.getByText("0 ₽")).toBeInTheDocument();
+    expect(screen.getByText("79 900 ₽")).toBeInTheDocument();
+    expect(screen.getByText(/Полный комплект экономит ещё 6 405 ₽/)).toBeInTheDocument();
+    toggle("Снабжение и склад");
+    expect(summary.getByText("47 805 ₽", { selector: "strong" })).toBeInTheDocument();
+    expect(summary.getByText("37 905 ₽")).toBeInTheDocument();
+    expect(summary.getByText("9 900 ₽")).toBeInTheDocument();
+    expect(summary.getByText(/5% на «Рабочий вход» — экономия 1 995 ₽/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "6 месяцев Скидка 9%" }));
+    expect(summary.getByText("271 908 ₽")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "12 месяцев Скидка 14%" }));
+    expect(summary.getByText("513 936 ₽")).toBeInTheDocument();
+  });
+
   it("обновляет скидки по Москве и сохраняет набор и срок в открытой вкладке", () => {
     vi.setSystemTime(new Date("2027-01-10T20:59:59Z"));
     const summary = renderPricing();
     toggle("Рабочий вход");
-    fireEvent.click(screen.getByRole("radio", { name: "6 месяцев Скидка 7%" }));
-    expect(summary.getByText("222 642 ₽", { selector: "strong" })).toBeInTheDocument();
-    expect(screen.getByText("445 842 ₽")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "12 месяцев Скидка 12%" }));
-    expect(summary.getByText("421 344 ₽", { selector: "strong" })).toBeInTheDocument();
-    expect(screen.getByText("843 744 ₽")).toBeInTheDocument();
+    expect(summary.getByText("37 905 ₽", { selector: "strong" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "6 месяцев Скидка 9%" }));
+    expect(summary.getByText("217 854 ₽", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("436 254 ₽")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "12 месяцев Скидка 14%" }));
+    expect(summary.getByText("411 768 ₽", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("824 568 ₽")).toBeInTheDocument();
     expect(screen.getByText(/10 января 2027/)).toBeInTheDocument();
 
     act(() => { vi.advanceTimersByTime(1000); });
     expect(screen.getByRole("radio", { name: "12 месяцев Скидка 10%" })).toBeChecked();
     expect(summary.getByText("430 920 ₽", { selector: "strong" })).toBeInTheDocument();
     expect(screen.queryByText(/10 января 2027/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "30 дней Без скидки" }));
+    expect(summary.getByText("39 900 ₽", { selector: "strong" })).toBeInTheDocument();
   });
 
   it("пересчитывает весь набор, строки пакетов и полный комплект на 6 и 12 месяцев", () => {

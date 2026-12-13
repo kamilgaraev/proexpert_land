@@ -36,6 +36,7 @@ export interface CommercialQuote {
   periodTotalMinor: number;
   renewSubscription: boolean;
   periodDiscountPercent?: number;
+  discountedPackageSlug?: string | null;
   periodSavingsMinor?: number;
   quoteVersion: number;
   currency: string;

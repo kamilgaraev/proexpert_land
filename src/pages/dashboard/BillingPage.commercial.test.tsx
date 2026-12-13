@@ -239,7 +239,7 @@ describe('BillingPage commercial packages', () => {
     expect(screen.queryByText(/^Оплата подтверждена/)).not.toBeInTheDocument();
   });
 
-  it.each([['6_months', 5, 570000, 4], ['12_months', 10, 1080000, 4], ['12_months', 12, 1056000, 5]] as const)('передаёт срок %s и показывает серверную скидку %i процентов перед оплатой', async (period, discount, total, version) => {
+  it.each([['6_months', 5, 570000, 4], ['12_months', 10, 1080000, 4], ['12_months', 14, 1032000, 6]] as const)('передаёт срок %s и показывает серверную скидку %i процентов перед оплатой', async (period, discount, total, version) => {
     let checkoutBody: Record<string, unknown> | null = null;
     let expired = false;
     server.use(
@@ -258,7 +258,7 @@ describe('BillingPage commercial packages', () => {
       }),
       http.post(baseUrl + '/billing/commercial/checkout', async ({ request }) => {
         checkoutBody = await request.json() as Record<string, unknown>;
-        expired = version === 5;
+        expired = version === 6;
         return HttpResponse.json({ success: false }, { status: expired ? 409 : 503 });
       }),
     );
@@ -269,14 +269,35 @@ describe('BillingPage commercial packages', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Согласен на автоматическое списание' }));
     fireEvent.click(screen.getByRole('button', { name: 'Перейти к оплате' }));
     await waitFor(() => expect(checkoutBody).toMatchObject({ billing_period: period, renew_subscription: true, quote_version: version }));
-    if (version === 5) {
+    if (version === 6) {
       expect(await screen.findByText(/Скидка за 12 месяцев · 10%/)).toBeInTheDocument();
       expect(screen.getByText(/Проверьте новый расчёт/)).toBeInTheDocument();
-      expect(checkoutBody).toMatchObject({ quote_version: 5 });
+      expect(checkoutBody).toMatchObject({ quote_version: 6 });
     }
     expect(screen.getByText(/Оплаченный остаток сохранится/)).toBeInTheDocument();
     expect(screen.getByText(/Новый срок начнётся после окончания текущего оплаченного периода/)).toBeInTheDocument();
     expect(screen.queryByText(/Срок нового подключения отсчитывается после подтверждения оплаты/)).not.toBeInTheDocument();
+  });
+
+  it('уточняет, что скидка на 30 дней относится только к рабочему входу', async () => {
+    server.use(http.post(baseUrl + '/billing/commercial/quote', async ({ request }) => {
+      const body = await request.json() as Record<string, unknown>;
+      const renew = Boolean(body.renew_subscription);
+      return HttpResponse.json({ success: true, data: {
+        quote_version: renew ? 6 : 4, currency: 'RUB', billing_period: '30_days', renew_subscription: renew,
+        billing_period_days: 30, offer_type: 'packages', target_package_slugs: [packageSlugs[0]],
+        current_package_slugs: [packageSlugs[0]], monthly_total_minor: 3990000,
+        period_total_minor: renew ? 3790500 : 3990000, amount_due_now_minor: renew ? 3790500 : 0,
+        discounted_package_slug: renew ? 'working-entry' : null,
+        period_discount_percent: renew ? 5 : 0, period_savings_minor: renew ? 199500 : 0,
+        period_start_at: '2026-12-24T09:00:00Z', period_end_at: '2027-01-23T09:00:00Z',
+      } });
+    }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Продлить подписку' }));
+    expect(await screen.findByText('Скидка на «Рабочий вход» · 5%')).toBeInTheDocument();
+    expect(screen.getByTestId('monthly-total')).toHaveTextContent('37 905');
+    expect(screen.queryByText(/30 дней — без скидки/)).not.toBeInTheDocument();
   });
 
   it('сохраняет полный комплект при продлении и блокирует изменение типа предложения', async () => {

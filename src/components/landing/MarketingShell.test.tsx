@@ -22,8 +22,10 @@ it("ведёт к расчёту и убирает акцию, если она �
   expect(renderToString(shell("/blog"))).not.toContain("Новогодние скидки");
   const container = document.body.appendChild(document.createElement("div"));
   container.innerHTML = renderToString(shell("/"));
-  expect(screen.getByRole("link", { name: /Новогодние скидки/ }))
-    .toHaveAttribute("href", "/pricing#constructor");
+  const banner = screen.getByRole("link", { name: /Новогодние скидки/ });
+  expect(banner).toHaveAttribute("href", "/pricing#constructor");
+  expect(banner).toHaveTextContent("5% на «Рабочий вход» за 30 дней");
+  expect(banner).toHaveTextContent("9% на полгода и 14% на год");
 
   vi.setSystemTime(new Date("2027-01-10T21:00:00Z"));
   const onRecoverableError = vi.fn();

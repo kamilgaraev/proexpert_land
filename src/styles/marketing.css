@@ -173,6 +173,12 @@ html:has(.most-marketing) body {
 .most-new-year b {
   color: #ffba68;
 }
+.most-new-year-terms {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  font-size: var(--most-type-small);
+}
 .most-new-year-date {
   display: inline-flex;
   align-items: center;
@@ -240,8 +246,10 @@ html:has(.most-marketing) body {
     font-size: 13px;
     gap: 4px;
   }
-  .most-new-year > span:nth-child(2) {
+  .most-new-year-terms {
     grid-column: 1 / 3;
+    text-align: left;
+    font-size: 13px;
   }
 }
 @media (max-width: 389px) {

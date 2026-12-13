@@ -254,10 +254,10 @@ describe('buildStructuredDataGraph', () => {
   });
 
   it.each([
-    ['2026-12-12T20:59:59Z', '227430', '430920', '455430', '862920'],
-    ['2026-12-12T21:00:00Z', '222642', '421344', '445842', '843744'],
-    ['2027-01-10T21:00:00Z', '227430', '430920', '455430', '862920'],
-  ])('публикует цены всех периодов и бессрочную бесплатную основу на %s', (at, entryHalfYear, entryYear, suiteHalfYear, suiteYear) => {
+    ['2026-12-12T20:59:59Z', '39900', '227430', '430920', '455430', '862920'],
+    ['2026-12-12T21:00:00Z', '37905', '217854', '411768', '436254', '824568'],
+    ['2027-01-10T21:00:00Z', '39900', '227430', '430920', '455430', '862920'],
+  ])('публикует цены всех периодов и бессрочную бесплатную основу на %s', (at, entryMonth, entryHalfYear, entryYear, suiteHalfYear, suiteYear) => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse(at));
     const graph = buildStructuredDataGraph({
       ...baseInput,
@@ -272,7 +272,8 @@ describe('buildStructuredDataGraph', () => {
     expect(new Set(offers.map((offer) => offer['@id'])).size).toBe(25);
     expect(offers.map((offer) => [offer.name, offer.price])).toEqual(expect.arrayContaining([
       ['Начните бесплатно', '0'],
-      ['Рабочий вход — 30 дней', '39900'],
+      ['Рабочий вход — 30 дней', entryMonth],
+      ['Снабжение и склад — 30 дней', '9900'],
       ['Рабочий вход — 6 месяцев', entryHalfYear],
       ['Рабочий вход — 12 месяцев', entryYear],
       ['Полный комплект — 30 дней', '79900'],

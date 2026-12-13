@@ -107,13 +107,19 @@ describe('buildServerSeoPayload', () => {
     const payload = buildServerSeoPayload('/pricing');
     const product = parseStructuredDataGraph(payload.structuredDataTag)['@graph'].find((node) => node['@type'] === 'Product');
     const offers = product?.offers as Array<Record<string, unknown>>;
-    expect(payload.allMeta).toContain('6 месяцев со скидкой 7%');
-    expect(payload.allMeta).toContain('12 месяцев со скидкой 12%');
+    expect(payload.allMeta).toContain('6 месяцев со скидкой 9%');
+    expect(payload.allMeta).toContain('12 месяцев со скидкой 14%');
     expect(offers.find((offer) => offer.name === 'Рабочий вход — 6 месяцев'))
-      .toMatchObject({ price: '222642', priceValidUntil: '2027-01-10' });
+      .toMatchObject({ price: '217854', priceValidUntil: '2027-01-10' });
     expect(offers.find((offer) => offer.name === 'Полный комплект — 12 месяцев'))
-      .toMatchObject({ price: '843744', priceValidUntil: '2027-01-10' });
-    expect(offers.find((offer) => offer.name === 'Рабочий вход — 30 дней')).not.toHaveProperty('priceValidUntil');
+      .toMatchObject({ price: '824568', priceValidUntil: '2027-01-10' });
+    expect(offers.find((offer) => offer.name === 'Рабочий вход — 30 дней'))
+      .toMatchObject({ price: '37905', priceValidUntil: '2027-01-10' });
+    for (const name of ['Снабжение и склад — 30 дней', 'Полный комплект — 30 дней']) {
+      const offer = offers.find((item) => item.name === name);
+      expect(offer).not.toHaveProperty('priceValidUntil');
+      expect(offer?.description).not.toContain('5%');
+    }
   });
 
   it('renders cluster schema for commercial landing pages', () => {

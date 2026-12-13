@@ -88,6 +88,7 @@ const quoteFromApi = (item: JsonRecord): CommercialQuote => ({
   periodTotalMinor: item.period_total_minor ?? item.monthly_total_minor,
   renewSubscription: Boolean(item.renew_subscription),
   periodDiscountPercent: item.period_discount_percent ?? 0,
+  discountedPackageSlug: item.discounted_package_slug ?? null,
   periodSavingsMinor: item.period_savings_minor ?? 0,
   quoteVersion: item.quote_version,
   currency: item.currency,

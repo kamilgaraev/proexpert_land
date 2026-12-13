@@ -82,7 +82,7 @@ export const marketingSeo: Record<string, MarketingSeoMeta> = {
     title: "Цены и пакеты системы МОСТ для строительства",
     get description() {
       return isNewYearOfferActive()
-        ? `До 10 января включительно в МОСТ можно подключить пакеты на 6 месяцев со скидкой ${newYearDiscounts.halfYear}% или на 12 месяцев со скидкой ${newYearDiscounts.year}%. Сравните цены для вашей организации.`
+        ? `По 10 января в МОСТ «Рабочий вход» на 30 дней со скидкой ${newYearDiscounts.entry}%. Подключайте пакеты на 6 месяцев со скидкой ${newYearDiscounts.halfYear}% или на 12 месяцев со скидкой ${newYearDiscounts.year}%.`
         : "Сравните пакеты МОСТ для одной организации. Оплата за 30 дней, 6 месяцев со скидкой 5% или 12 месяцев со скидкой 10%. Бесплатная основа без ограничения срока.";
     },
     keywords:
