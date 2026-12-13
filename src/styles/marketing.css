@@ -204,11 +204,11 @@ html:has(.most-marketing) body {
 .most-marketing[data-new-year] .most-header .most-brand::before {
   content: "";
   position: absolute;
-  width: clamp(24px, 2.2vw, 35px);
+  width: calc(var(--most-brand-size) * 0.66);
   aspect-ratio: 40 / 31;
-  left: -0.27em;
+  left: calc(var(--most-brand-size) * 0.865);
   top: 50%;
-  transform: translateY(-133%) rotate(-22deg);
+  transform: translate(-50%, -144%) rotate(20deg);
   background: url("/images/marketing/new-year-hat.svg") center / contain no-repeat;
   pointer-events: none;
 }
@@ -276,6 +276,7 @@ html:has(.most-marketing) body {
   gap: 48px;
 }
 .most-brand {
+  --most-brand-size: clamp(38px, 3vw, 48px);
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -289,8 +290,8 @@ html:has(.most-marketing) body {
 }
 .most-brand img {
   display: block;
-  width: clamp(38px, 3vw, 48px);
-  height: clamp(38px, 3vw, 48px);
+  width: var(--most-brand-size);
+  height: var(--most-brand-size);
 }
 .most-desktop-nav {
   display: flex;
@@ -1555,14 +1556,11 @@ html:has(.most-marketing) body {
     min-height: 70px;
     gap: 16px;
   }
-  .most-brand img {
-    width: 31px;
-    height: 31px;
-  }
   .most-brand span {
     font-size: var(--most-type-brand);
   }
   .most-brand {
+    --most-brand-size: 31px;
     gap: 7px;
   }
   .most-header-actions {
