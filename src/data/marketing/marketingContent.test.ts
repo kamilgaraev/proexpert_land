@@ -8,8 +8,9 @@ import { isMarketingPublicPath } from "@/utils/publicSite";
 import { marketingBlogArticles } from "./blogArticles";
 import { marketingCapabilityMatrix } from "./capabilities";
 import { marketingFaqs } from "./home";
+import { isNewYearOfferActive } from "./newYearOffer";
 import {
-  commercialBillingPeriods,
+  getCommercialBillingPeriods,
   commercialPackages,
   commercialTerms,
   freeFoundationOffer,
@@ -861,7 +862,7 @@ describe("marketing content consistency", () => {
         manualWorkPromisePattern,
       );
       const textWithoutBillingDiscounts = route === "/pricing"
-        ? commercialBillingPeriods.reduce((text, { discountPercent }) => {
+        ? getCommercialBillingPeriods(isNewYearOfferActive()).reduce<string>((text, { discountPercent }) => {
           const discount = new RegExp(`(?<![\\d.,])${discountPercent}\\s*%`, "gu");
           return discountPercent > 0 ? text.replace(discount, "") : text;
         }, routeText)

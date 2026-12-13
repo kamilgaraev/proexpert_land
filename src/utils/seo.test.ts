@@ -253,7 +253,12 @@ describe('buildStructuredDataGraph', () => {
     expect(organizations[0].name).toBe('МОСТ');
   });
 
-  it('публикует реальные цены всех периодов и бессрочную бесплатную основу', () => {
+  it.each([
+    ['2026-12-12T20:59:59Z', '227430', '430920', '455430', '862920'],
+    ['2026-12-12T21:00:00Z', '222642', '421344', '445842', '843744'],
+    ['2027-01-10T21:00:00Z', '227430', '430920', '455430', '862920'],
+  ])('публикует цены всех периодов и бессрочную бесплатную основу на %s', (at, entryHalfYear, entryYear, suiteHalfYear, suiteYear) => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(at));
     const graph = buildStructuredDataGraph({
       ...baseInput,
       pathname: '/pricing',
@@ -268,11 +273,11 @@ describe('buildStructuredDataGraph', () => {
     expect(offers.map((offer) => [offer.name, offer.price])).toEqual(expect.arrayContaining([
       ['Начните бесплатно', '0'],
       ['Рабочий вход — 30 дней', '39900'],
-      ['Рабочий вход — 6 месяцев', '227430'],
-      ['Рабочий вход — 12 месяцев', '430920'],
+      ['Рабочий вход — 6 месяцев', entryHalfYear],
+      ['Рабочий вход — 12 месяцев', entryYear],
       ['Полный комплект — 30 дней', '79900'],
-      ['Полный комплект — 6 месяцев', '455430'],
-      ['Полный комплект — 12 месяцев', '862920'],
+      ['Полный комплект — 6 месяцев', suiteHalfYear],
+      ['Полный комплект — 12 месяцев', suiteYear],
     ]));
     for (const offer of offers) {
       expect(offer.price).toEqual(expect.any(String));
