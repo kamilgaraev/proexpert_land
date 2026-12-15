@@ -212,8 +212,12 @@ describe("Marketing contact request", () => {
     expect(phone).toHaveAttribute("type", "tel");
     expect(phone).toHaveAttribute("autocomplete", "tel");
     expect(phone).toBeRequired();
+    expect(phone).toHaveAccessibleDescription(/Обязательное поле/);
     const email = screen.getByLabelText(/Рабочая почта/);
     expect(email).not.toBeRequired();
+    expect(email).toHaveAccessibleName("Рабочая почта");
+    expect(email).toHaveAccessibleDescription(/Необязательно/);
+    expect(email.nextElementSibling).toHaveTextContent(/Необязательно/);
     fireEvent.change(email, { target: { value: "   " } });
     fireEvent.change(phone, { target: { value: " +7 900 123-45-67 " } });
     if (variant === "full") fireEvent.click(screen.getByRole("button", { name: "Запрос демонстрации" }));

@@ -64,6 +64,7 @@ const ContactForm = ({
   const { manifest: legalManifest, error: legalError, refresh: refreshLegalManifest } = useLegalManifest();
   const { trackButtonClick, trackContactForm } = useAnalytics();
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const emailInputId = useId();
   const phoneInputId = useId();
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [formData, setFormData] = useState<ContactFormData>({
@@ -378,25 +379,29 @@ const ContactForm = ({
               />
             </label>
 
-            <label className="block">
-              <span className="mb-2 inline-flex max-w-full flex-wrap items-center gap-2 text-sm font-semibold text-steel-700">
+            <div className="block">
+              <label htmlFor={emailInputId} className="mb-2 inline-flex max-w-full flex-wrap items-center gap-2 text-sm font-semibold text-steel-700">
                 <EnvelopeIcon
                   className="most-icon h-5 w-5 shrink-0"
                   aria-hidden="true"
                 />
                 Рабочая почта
-                <span className="font-normal text-steel-500">(необязательно)</span>
-              </span>
+              </label>
               <input
+                id={emailInputId}
                 type="email"
                 name="email"
                 autoComplete="email"
                 value={formData.email}
                 onChange={handleInputChange}
                 placeholder="you@company.ru"
+                aria-describedby={`${emailInputId}-hint`}
                 className="w-full rounded-[1.1rem] border border-steel-300 px-4 py-3 text-steel-900 outline-none transition focus:border-construction-500 focus:ring-4 focus:ring-construction-100"
               />
-            </label>
+              <p id={`${emailInputId}-hint`} className="mt-2 text-xs leading-5 text-steel-600">
+                Необязательно. Укажите почту для получения материалов.
+              </p>
+            </div>
 
             <div className="block">
               <label htmlFor={phoneInputId} className="mb-2 inline-flex max-w-full flex-wrap items-center gap-2 text-sm font-semibold text-steel-700">
