@@ -40,7 +40,7 @@ export interface AiAssistantPublishedResult {
   decision_contract?: 2 | 3;
   presentation?: unknown;
   outcome?: AiAssistantOutcome;
-  coverage?: { status: AiAssistantCoverageStatus; reason?: string };
+  coverage?: { status: AiAssistantCoverageStatus; complete?: boolean; reason?: string; limitations?: string[] };
   evidence?: Array<{ source_ref?: AiAssistantSource } & Record<string, unknown>>;
   billing?: { charged_minor: number; reason: string };
   ui_actions?: AiAssistantUiAction[];
