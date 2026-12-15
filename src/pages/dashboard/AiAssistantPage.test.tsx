@@ -50,6 +50,51 @@ describe('AiAssistantPage', () => {
     await screen.findByRole('button', { name: 'Подтвердить и отправить' });
   };
 
+  it.each(['chat', 'history'])('labels general information separately from the whole %s answer', async (origin) => {
+    const message = {
+      id: 'general', role: 'assistant', content: 'Бетон набирает прочность.\n\nСрок зависит от температуры.',
+      metadata: {
+        contract_version: 1, response_kind: 'general_information', validation_status: 'unverified', outcome: 'ok',
+        coverage: { status: 'not_applicable', complete: false }, source_refs: [], evidence: [], ui_actions: [],
+      },
+    } satisfies AiAssistantMessage;
+    if (origin === 'history') {
+      vi.mocked(aiAssistantService.getHistory).mockResolvedValue({ items: [message], meta: null });
+    } else {
+      vi.mocked(aiAssistantService.chat).mockResolvedValue({ request_id: 'uuid-request', conversation_id: '11', message, credit_usage: {} });
+    }
+    render(<AiAssistantPage />);
+    await selectFirst();
+    if (origin === 'chat') {
+      await quoteQuestion('Как бетон набирает прочность?');
+      fireEvent.click(screen.getByRole('button', { name: 'Подтвердить и отправить' }));
+    }
+    const answer = await screen.findByText('Бетон набирает прочность. Срок зависит от температуры.');
+    expect(answer.textContent).toBe(message.content);
+    const article = within(answer.closest('article')!);
+    expect(article.getByText('Общая информация · данные МОСТ не проверялись')).toBeInTheDocument();
+    expect(article.queryByLabelText('Источники')).not.toBeInTheDocument();
+    expect(article.queryByText('Проверена часть доступных данных.')).not.toBeInTheDocument();
+  });
+
+  it('shows known partial coverage limitations once and falls back for unknown codes', async () => {
+    const message = (id: string, limitations: string[]): AiAssistantMessage => ({
+      id, role: 'assistant', content: 'Найденные сведения',
+      metadata: { contract_version: 1, coverage: { status: 'partial', complete: false, limitations } },
+    });
+    vi.mocked(aiAssistantService.getHistory).mockResolvedValue({ items: [
+      message('known', ['document_search', 'schedule_window', 'knowledge_search', 'document_search']),
+      message('unknown', ['unknown_code']),
+    ], meta: null });
+    render(<AiAssistantPage />);
+    await selectFirst();
+    expect(await screen.findByText('Проверена только часть документов')).toBeInTheDocument();
+    expect(screen.getByText('Проверена только часть статей базы знаний')).toBeInTheDocument();
+    expect(screen.getByText('Задачи проверены за ограниченный период')).toBeInTheDocument();
+    expect(screen.getByText('Проверена часть доступных данных.')).toBeInTheDocument();
+    expect(screen.queryByText(/unknown_code|Общая информация/)).not.toBeInTheDocument();
+  });
+
   it('renders only verified structured knowledge links with an exact local article path', async () => {
     const path = '/dashboard/help/knowledge';
     const ref = (display_label: string, url: string) => ({
