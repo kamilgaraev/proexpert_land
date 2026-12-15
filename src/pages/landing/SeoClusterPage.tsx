@@ -208,6 +208,12 @@ const editorialScenes: Partial<
 const SeoClusterPage = ({ pageKey }: SeoClusterPageProps) => {
   const page = marketingSeoLandingPages[pageKey];
   const isJournalPage = pageKey === "general-work-journal";
+  const isProcurementPage = pageKey === "construction-procurement";
+  const secondaryAction = isProcurementPage
+    ? { label: "Пример закупки", href: "#process-comparison" }
+    : isJournalPage
+      ? { label: "Посмотреть журнал", href: "#journal-interface" }
+      : { label: "Смотреть все решения", href: marketingPaths.solutions };
   const editorialScene = editorialScenes[pageKey];
   const scene = materialScenarios.has(pageKey)
     ? "material"
@@ -231,9 +237,7 @@ const SeoClusterPage = ({ pageKey }: SeoClusterPageProps) => {
             href: "#contact-form",
             primary: true,
           },
-          isJournalPage
-            ? { label: "Посмотреть журнал", href: "#journal-interface" }
-            : { label: "Смотреть все решения", href: marketingPaths.solutions },
+          secondaryAction,
         ]}
         nav={[
           { label: "Задачи команды", href: "#audience" },
@@ -450,6 +454,15 @@ const SeoClusterPage = ({ pageKey }: SeoClusterPageProps) => {
                 <li key={item}>{item}</li>
               ))}
             </ul>
+            {isProcurementPage && (
+              <MarketingLink
+                href={marketingPaths.pricing}
+                className="most-text-link"
+              >
+                Стоимость пакета «Снабжение и склад»
+                <ArrowUpRightIcon className="most-icon" aria-hidden="true" />
+              </MarketingLink>
+            )}
           </div>
           <div id="contact-form">
             <ContactForm

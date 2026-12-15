@@ -7,19 +7,30 @@ vi.mock("@/components/marketing/blocks/FaqAccordion", () => ({
   default: () => <div />,
 }));
 vi.mock("@/components/marketing/MarketingPrimitives", () => ({
-  MarketingLink: ({ children }: { children: React.ReactNode }) => (
-    <a>{children}</a>
-  ),
+  MarketingLink: ({
+    children,
+    href,
+  }: {
+    children: React.ReactNode;
+    href: string;
+  }) => <a href={href}>{children}</a>,
   PageHero: ({
     title,
     description,
+    actions,
   }: {
     title: string;
     description: string;
+    actions: { label: string; href: string }[];
   }) => (
     <>
       <h1>{title}</h1>
       <p>{description}</p>
+      {actions.map(({ label, href }) => (
+        <a key={href} href={href}>
+          {label}
+        </a>
+      ))}
     </>
   ),
   PageSectionNav: () => <nav />,
@@ -106,7 +117,8 @@ describe("SeoClusterPage workflow", () => {
 
     expect(html).toContain("Как проходит закупка по объекту");
     expect(html).toContain("Заявка на закупку");
-    expect(html).toContain("Приемка");
+    expect(html).toContain("Приёмка");
+    expect(html).toContain("10 из 12 т");
   });
 
   it("does not render the workflow section for a legacy page without workflow data", () => {
@@ -117,37 +129,47 @@ describe("SeoClusterPage workflow", () => {
     expect(html).not.toContain("Как проходит закупка по объекту");
   });
 
-  it("renders an honest process comparison without proof terminology", () => {
-    const page = marketingSeoLandingPages["construction-procurement"];
-
-    expect(page.processComparison).toEqual({
-      eyebrow: "Маршрут закупки",
-      title: "Потребность превращается в обоснованный выбор",
-      description:
-        "Карточка хранит исходную заявку, полученные предложения и решение сотрудника о поставщике.",
-      metrics: [
-        {
-          value: "Заявка",
-          label: "Основание",
-          description: "Закупка начинается с потребности конкретного объекта.",
-        },
-        {
-          value: "Предложения",
-          label: "Сравнение",
-          description: "Условия кандидатов доступны перед выбором.",
-        },
-      ],
-      note: "МОСТ показывает данные для выбора, но поставщика выбирает уполномоченный сотрудник.",
-    });
-
-    render(<SeoClusterPage pageKey="construction-procurement" />);
-
+  it("links to a worked procurement example, the demo form and package pricing", () => {
+    const { container } = render(
+      <SeoClusterPage pageKey="construction-procurement" />,
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Программа для снабжения в строительстве",
+    );
+    expect(screen.getByRole("link", { name: "Пример закупки" })).toHaveAttribute(
+      "href",
+      "#process-comparison",
+    );
+    const example = container.querySelector("#process-comparison");
+    expect(example).toHaveTextContent("Пример закупки");
+    expect(example).toHaveTextContent("12 т арматуры");
+    const amounts = container.querySelectorAll("#process-comparison dd h3");
+    expect(Array.from(amounts, (amount) => amount.textContent)).toEqual([
+      "624 000 ₽",
+      "612 000 ₽",
+      "12 000 ₽",
+    ]);
+    expect(example).toHaveTextContent("Поставщика выбирает сотрудник");
     expect(
-      screen.getByRole("heading", {
-        name: "Потребность превращается в обоснованный выбор",
-      }),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: "Запросить демонстрацию" }),
+    ).toHaveAttribute("href", "#contact-form");
+    expect(container.querySelector("#contact-form")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Стоимость пакета «Снабжение и склад»/ }),
+    ).toHaveAttribute("href", "/pricing");
     expect(screen.queryByText(/доказательств/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps the secondary actions of other landing pages", () => {
+    const { rerender } = render(<SeoClusterPage pageKey="site-requests" />);
+    expect(
+      screen.getByRole("link", { name: "Смотреть все решения" }),
+    ).toHaveAttribute("href", "/solutions");
+    expect(screen.queryByText(/Стоимость пакета «Снабжение и склад»/)).toBeNull();
+    rerender(<SeoClusterPage pageKey="general-work-journal" />);
+    expect(
+      screen.getByRole("link", { name: "Посмотреть журнал" }),
+    ).toHaveAttribute("href", "#journal-interface");
   });
 
   it("uses verifiable process properties instead of result promises", () => {
