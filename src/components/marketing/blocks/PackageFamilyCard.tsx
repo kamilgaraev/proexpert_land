@@ -43,7 +43,6 @@ const moduleDisplayNames: Record<string, string> = {
   'pto-documents': 'ПТО и документация',
   'holding-analytics': 'Холдинговая аналитика',
   'ai-assistant': 'AI-помощник',
-  'ai-estimates': 'AI-подготовка смет',
   'video-monitoring': 'Видео с площадки',
   'contractor-portal': 'Кабинет подрядчика',
   'data-export': 'Выгрузки данных',

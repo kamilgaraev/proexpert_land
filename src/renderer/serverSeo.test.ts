@@ -330,6 +330,14 @@ describe('buildServerSeoPayload', () => {
     expect(payload.allMeta).toContain(`<meta property="og:locale" content="${expected}" />`);
   });
 
+  it('redirects the retired estimate generator to the ordinary estimate page', () => {
+    const payload = buildServerSeoPayload('/ai-estimates');
+
+    expect(payload.statusCode).toBe(301);
+    expect(payload.redirectTarget).toBe('/estimates');
+    expect(payload.allMeta).toBe('');
+  });
+
   it('returns redirect payload for legacy alias routes', () => {
     const payload = buildServerSeoPayload('/docs');
 

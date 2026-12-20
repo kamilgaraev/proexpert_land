@@ -27,7 +27,6 @@ const materialScenarios = new Set([
   "construction-procurement",
   "site-requests",
   "estimates",
-  "ai-estimates",
   "construction-budget-control",
   "construction-payments",
 ]);
@@ -162,11 +161,6 @@ const editorialScenes: Partial<
     src: "/images/marketing/most-payment-review-branded-v2.webp",
     smallSrc: "/images/marketing/most-payment-review-branded-v2-720.webp",
     alt: "Специалист сверяет счёт с накладной перед согласованием оплаты",
-  },
-  "ai-estimates": {
-    src: "/images/marketing/most-estimate-review-branded-v1.webp",
-    smallSrc: "/images/marketing/most-estimate-review-branded-v1-720.webp",
-    alt: "Сметчик сверяет исходный чертёж и рабочие записи за столом",
   },
   estimates: {
     src: "/images/marketing/most-estimate-review-branded-v1.webp",

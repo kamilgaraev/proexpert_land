@@ -121,6 +121,12 @@ describe('marketing site index', () => {
     expect(isMarketingNoIndexPath('/blog/tag/test')).toBe(true);
   });
 
+  it('redirects the retired estimate generator and excludes it from sitemap', () => {
+    expect(resolveMarketingRedirectTarget('/ai-estimates')).toBe('/estimates');
+    expect(findMarketingSitemapRoute('/ai-estimates')).toBeUndefined();
+    expect(findMarketingSitemapRoute('/estimates')).toBeDefined();
+  });
+
   it('resolves legacy marketing redirects', () => {
     expect(resolveMarketingRedirectTarget('/docs')).toBe('/features');
     expect(resolveMarketingRedirectTarget('/terms')).toBe('/offer');

@@ -66,7 +66,7 @@ describe('коммерческий каталог пакетов', () => {
       'brigades',
     ]);
     expect(commercialPackages.map(({ slug, moduleSlugs }) => [slug, moduleSlugs])).toEqual([
-      ['working-entry', ['site-requests', 'file-management', 'ai-assistant', 'data-export', 'schedule-management', 'budget-estimates', 'rate-management', 'ai-estimates', 'quality-control', 'report-templates', 'executive-documentation', 'design-management', 'handover-acceptance']],
+      ['working-entry', ['site-requests', 'file-management', 'ai-assistant', 'data-export', 'schedule-management', 'budget-estimates', 'rate-management', 'quality-control', 'report-templates', 'executive-documentation', 'design-management', 'handover-acceptance']],
       ['supply-warehouse', ['site-requests', 'basic-warehouse', 'procurement', 'material-analytics']],
       ['finance-contracts', ['budget-estimates', 'budgeting', 'change-management', 'advance-accounting', 'one-c-basic-exchange']],
       ['quality-safety', ['budget-estimates', 'file-management', 'quality-control', 'safety-management', 'video-monitoring', 'access_recertification']],

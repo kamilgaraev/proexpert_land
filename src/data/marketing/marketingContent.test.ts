@@ -224,7 +224,6 @@ const commercialClusterPageKeys = [
   "construction-documents",
   "construction-budget-control",
   "mobile-app",
-  "ai-estimates",
   "pir-project-documentation",
   "construction-safety",
   "construction-quality-control",
@@ -274,12 +273,6 @@ const rewrittenClusterContracts = {
     "уполномочен",
   ],
   "mobile-app": ["телефон", "рол", "связ"],
-  "ai-estimates": [
-    "предварительн",
-    "чертеж",
-    "экспертн",
-    "не является готовой сметой",
-  ],
   "construction-procurement": [
     "потребност",
     "предложен",
@@ -1168,10 +1161,8 @@ describe("marketing content consistency", () => {
     expect(seoPagesSource).not.toContain("createProcessComparisonFromSource");
   });
 
-  it("keeps mobile connectivity and estimate review limitations explicit", () => {
+  it("keeps mobile connectivity limitations explicit", () => {
     const mobile = marketingSeoLandingPages["mobile-app"].processComparison;
-    const estimates =
-      marketingSeoLandingPages["ai-estimates"].processComparison;
     expect(mobile.note).toMatch(
       /зависит от роли пользователя и качества связи/iu,
     );
@@ -1180,13 +1171,6 @@ describe("marketing content consistency", () => {
     );
     expect(collectSectionStrings(mobile.metrics).join(" ")).toMatch(
       /ответствен/iu,
-    );
-    expect(estimates.note).toContain("не является готовой сметой");
-    expect(collectSectionStrings(estimates.metrics).join(" ")).toMatch(
-      /сметчик|эксперт/iu,
-    );
-    expect(collectSectionStrings(estimates.metrics).join(" ")).toMatch(
-      /проверк|сверя/iu,
     );
   });
 
@@ -1288,7 +1272,7 @@ describe("marketing content consistency", () => {
     const titles = new Set<string>();
     const descriptions = new Set<string>();
 
-    expect(marketingSitemapRoutes).toHaveLength(44);
+    expect(marketingSitemapRoutes).toHaveLength(43);
 
     for (const { pageKey, path: route } of marketingSitemapRoutes) {
       const meta = marketingSeo[pageKey];
