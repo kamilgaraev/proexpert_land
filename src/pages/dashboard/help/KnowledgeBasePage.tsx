@@ -1,127 +1,81 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { isAxiosError } from 'axios';
-import { MessageCircle, Send } from 'lucide-react';
+import { BookOpen, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { getKnowledgeAssistantActions, askKnowledgeAssistant, type KnowledgeAssistantAnswer, type KnowledgeAssistantMessage } from '@/utils/knowledgeAssistantApi';
+import { Input } from '@/components/ui/input';
+import { KnowledgeArticleCard } from '@/components/support/KnowledgeArticleCard';
+import { AuthContext } from '@/contexts/AuthContext';
+import { useMostAssistantAccess } from '@/hooks/useMostAssistantAccess';
+import { getAuthSessionVersion } from '@/utils/authTokenStorage';
+import { knowledgeHubApi } from '@/utils/knowledgeHubApi';
+import { encodeKnowledgeArticleSlug, isKnowledgeArticleSlug, KNOWLEDGE_ARTICLES_PATH } from '@/utils/knowledgeArticleRoutes';
+import type { KnowledgeArticleSummary } from '@/types/knowledgeHub';
 
-const examples = ['Как пригласить сотрудника?', 'Как включить нужный модуль?', 'Как восстановить пароль?'];
-
-const KnowledgeBasePage = () => {
-  const [searchParams] = useSearchParams();
-  const contextKey = searchParams.get('context_key')?.slice(0, 120);
-  const [question, setQuestion] = useState('');
-  const [result, setResult] = useState<KnowledgeAssistantAnswer | null>(null);
-  const [turns, setTurns] = useState<Array<{ question: string; result: KnowledgeAssistantAnswer }>>([]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const pending = useRef<AbortController | null>(null);
+function KnowledgeCatalog({ contextKey, canChat }: { contextKey?: string; canChat: boolean }) {
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
+  const [items, setItems] = useState<KnowledgeArticleSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    pending.current?.abort();
-    pending.current = null;
-    setTurns([]);
-    setQuestion('');
-    setResult(null);
-    setError('');
-    setLoading(false);
-    return () => pending.current?.abort();
-  }, [contextKey]);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const normalized = question.trim();
-    if (normalized.length < 1 || pending.current) return;
     const controller = new AbortController();
-    pending.current = controller;
-    setLoading(true);
-    setError('');
-    setResult(null);
-    try {
-      const history: KnowledgeAssistantMessage[] = turns.flatMap(turn => [
-        { role: 'user', content: turn.question },
-        { role: 'assistant', content: turn.result.answer },
-      ]);
-      const answer = await askKnowledgeAssistant(normalized, controller.signal, contextKey, history);
-      if (!controller.signal.aborted) {
-        setResult(answer);
-        setTurns(previous => [...previous, { question: normalized, result: answer }].slice(-4));
-        setQuestion('');
+    const load = async () => {
+      setLoading(true);
+      setError(false);
+      try {
+        if (contextKey && !search) {
+          const result = await knowledgeHubApi.getContextHelp({ context_key: contextKey }, controller.signal);
+          if (!controller.signal.aborted) {
+            setItems([...new Map([...(result.primary ? [result.primary] : []), ...result.suggested].map((item) => [item.id, item])).values()]);
+            setLastPage(1);
+          }
+        } else {
+          const filters = { page, per_page: 20 };
+          const result = search ? await knowledgeHubApi.searchArticles({ ...filters, q: search }, controller.signal) : await knowledgeHubApi.getArticles(filters, controller.signal);
+          if (!controller.signal.aborted) { setItems(result.data); setLastPage(result.meta.last_page); }
+        }
+      } catch {
+        if (!controller.signal.aborted) { setItems([]); setError(true); }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(isAxiosError(failure) && failure.response?.status === 429
-        ? 'Лимит обращений к помощнику временно исчерпан. Попробуйте позже.'
-        : 'Не удалось получить ответ. Попробуйте ещё раз немного позже.');
-    } finally {
-      if (!controller.signal.aborted) {
-        pending.current = null;
-        setLoading(false);
-      }
-    }
-  };
+    };
+    void load();
+    return () => controller.abort();
+  }, [contextKey, search, page, revision]);
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-6 pb-16">
-      <header className="space-y-3">
-        <MessageCircle className="h-8 w-8 text-primary" aria-hidden="true" />
-        <h1 className="text-3xl font-bold text-foreground">Помощник МОСТ</h1>
-        <p className="text-muted-foreground">Опишите, что хотите сделать. Помощник подскажет шаги по работе в системе.</p>
-      </header>
-      <Card>
-        <CardContent className="space-y-5 p-6">
-          <form onSubmit={submit} className="space-y-4">
-            <label htmlFor="help-question" className="block font-medium">Ваш вопрос</label>
-            <textarea
-              id="help-question"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              maxLength={1000}
-              rows={4}
-              disabled={loading}
-              className="w-full resize-y rounded-md border border-input bg-background p-3 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-              placeholder="Например, как пригласить сотрудника?"
-            />
-            <Button type="submit" disabled={loading || question.trim().length < 1} className="gap-2">
-              <Send className="h-4 w-4" aria-hidden="true" />
-              {loading ? 'Готовим ответ…' : 'Спросить'}
-            </Button>
-          </form>
-          {turns.length > 0 && <Button variant="outline" disabled={loading} onClick={() => {
-            setTurns([]); setResult(null); setQuestion(''); setError('');
-          }}>Новый разговор</Button>}
-          {turns.length === 0 && !result && !loading && (
-            <div className="flex flex-wrap gap-2">
-              {examples.map((example) => (
-                <Button key={example} variant="outline" className="h-auto whitespace-normal text-left" onClick={() => setQuestion(example)}>{example}</Button>
-              ))}
-            </div>
-          )}
-          {loading && <p role="status" className="text-sm text-muted-foreground">Ищем подходящие инструкции…</p>}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        </CardContent>
-      </Card>
-      {turns.map((turn, index) => (
-        <Card key={index}>
-          <CardContent className="space-y-4 p-6" role="status">
-            <p className="text-sm text-muted-foreground">{turn.question}</p>
-            <h2 className="font-semibold">{turn.result.status === 'answered' ? 'Что нужно сделать' : turn.result.needs_clarification ? 'Уточните, пожалуйста' : 'Ответ не найден'}</h2>
-            <p className="whitespace-pre-wrap leading-relaxed">{turn.result.answer}</p>
-            <div className="flex flex-wrap gap-2">
-              {getKnowledgeAssistantActions(turn.result).map(action => (
-                <Button key={action.to} asChild variant="outline">
-                  <Link to={action.to}>{action.label}</Link>
-                </Button>
-              ))}
-            </div>
-            {turn.result.sources.length > 0 && (
-              <p className="text-sm text-muted-foreground">По материалам: {turn.result.sources.map((source) => source.title).join(', ')}</p>
-            )}
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-};
+  const submit = (event: FormEvent) => { event.preventDefault(); setSearch(query.trim()); setPage(1); };
+  return <div className="mx-auto max-w-5xl space-y-6 pb-16">
+    <header className="space-y-3">
+      <BookOpen className="h-8 w-8 text-primary" aria-hidden="true" />
+      <h1 className="text-3xl font-bold">Инструкции</h1>
+      <p className="text-muted-foreground">Найдите руководство по работе в МОСТ.</p>
+      {canChat && <Button variant="outline" asChild><Link to="/dashboard/assistant">Открыть помощника МОСТ</Link></Button>}
+      {contextKey && <p><Link className="text-primary underline" to={KNOWLEDGE_ARTICLES_PATH}>Все инструкции</Link></p>}
+    </header>
+    <form className="flex gap-3" onSubmit={submit}>
+      <Input aria-label="Поиск по инструкциям" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск по базе знаний" />
+      <Button type="submit" className="gap-2"><Search className="h-4 w-4" />Найти</Button>
+    </form>
+    {loading ? <p role="status">Загрузка инструкций…</p> : error ? <div className="space-y-3"><p role="alert">Не удалось загрузить инструкции.</p><Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Повторить загрузку</Button></div> : <>
+      {items.length === 0 && <p className="text-muted-foreground">Инструкции не найдены.</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {items.filter((item) => isKnowledgeArticleSlug(item.slug)).map((item) => <KnowledgeArticleCard key={item.id} article={item} to={`${KNOWLEDGE_ARTICLES_PATH}/${encodeKnowledgeArticleSlug(item.slug)}`} />)}
+      </div>
+      {lastPage > 1 && <div className="flex items-center gap-3"><Button disabled={page <= 1} variant="outline" onClick={() => setPage((value) => value - 1)}>Назад</Button><span>Страница {page} из {lastPage}</span><Button disabled={page >= lastPage} variant="outline" onClick={() => setPage((value) => value + 1)}>Далее</Button></div>}
+    </>}
+  </div>;
+}
 
-export default KnowledgeBasePage;
+export default function KnowledgeBasePage() {
+  const [params] = useSearchParams();
+  const contextKey = params.get('context_key') || undefined;
+  const { user, token } = useContext(AuthContext);
+  const access = useMostAssistantAccess();
+  if (!user?.id || !user.current_organization_id || !token) return <p role="alert">Инструкции доступны после входа и выбора организации.</p>;
+  return <KnowledgeCatalog key={JSON.stringify([user.id, user.current_organization_id, getAuthSessionVersion(), contextKey])} contextKey={contextKey} canChat={access.allowed} />;
+}

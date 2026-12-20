@@ -2,14 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextType } from '@/contexts/AuthContext';
-import { aiAssistantService, AssistantApiError } from '@/services/aiAssistantService';
+import { knowledgeHubApi } from '@/utils/knowledgeHubApi';
 import type { KnowledgeArticleDetail } from '@/types/knowledgeHub';
 import { saveAuthToken } from '@/utils/authTokenStorage';
 import KnowledgeArticlePage from './KnowledgeArticlePage';
 
-vi.mock('@/services/aiAssistantService', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/services/aiAssistantService')>();
-  return { ...original, aiAssistantService: { getKnowledgeArticle: vi.fn() } };
+vi.mock('@/utils/knowledgeHubApi', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/utils/knowledgeHubApi')>();
+  return { ...original, knowledgeHubApi: { getArticle: vi.fn() } };
 });
 
 const auth = (id = 7, organizationId = 44, token = 'article-token'): AuthContextType => ({
@@ -37,25 +37,25 @@ const detail = (value = auth()) => (
 );
 
 beforeEach(() => {
-  vi.mocked(aiAssistantService.getKnowledgeArticle).mockReset();
+  vi.mocked(knowledgeHubApi.getArticle).mockReset();
   saveAuthToken('article-token');
 });
 
 it('показывает ошибку сети без ложного отсутствия материала и позволяет повторить', async () => {
-  vi.mocked(aiAssistantService.getKnowledgeArticle).mockRejectedValue(new Error('Internal connection error'));
+  vi.mocked(knowledgeHubApi.getArticle).mockRejectedValue(new Error('Internal connection error'));
   render(detail());
   expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить материал');
   expect(screen.queryByText('Материал не найден или недоступен.')).not.toBeInTheDocument();
   expect(screen.queryByText(/Internal connection/)).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Все инструкции' })).toHaveAttribute('href', path);
   fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
-  await waitFor(() => expect(aiAssistantService.getKnowledgeArticle).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(knowledgeHubApi.getArticle).toHaveBeenCalledTimes(2));
   expect(await screen.findByRole('alert')).toBeInTheDocument();
 });
 
 it('обрабатывает 404 от детального API и оставляет путь к списку инструкций', async () => {
-  const getArticle = vi.mocked(aiAssistantService.getKnowledgeArticle);
-  getArticle.mockRejectedValue(new AssistantApiError('Internal route not found', 404));
+  const getArticle = vi.mocked(knowledgeHubApi.getArticle);
+  getArticle.mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
   render(detail());
   expect(await screen.findByRole('alert')).toHaveTextContent('Материал не найден или недоступен.');
   expect(screen.queryByText(/Internal route/)).not.toBeInTheDocument();
@@ -64,7 +64,7 @@ it('обрабатывает 404 от детального API и оставля
 });
 
 it('скрывает предыдущую статью при смене slug и отбрасывает поздний ответ предыдущей организации', async () => {
-  const getArticle = vi.mocked(aiAssistantService.getKnowledgeArticle);
+  const getArticle = vi.mocked(knowledgeHubApi.getArticle);
   let resolveStale!: (data: KnowledgeArticleDetail) => void;
   getArticle.mockResolvedValueOnce(article('Первая статья', 'example'))
     .mockImplementationOnce(() => new Promise((resolve) => { resolveStale = resolve; }))
@@ -84,7 +84,7 @@ it('скрывает предыдущую статью при смене slug и
 });
 
 it('заново проверяет статью при смене сессии и пользователя', async () => {
-  const getArticle = vi.mocked(aiAssistantService.getKnowledgeArticle);
+  const getArticle = vi.mocked(knowledgeHubApi.getArticle);
   getArticle.mockResolvedValueOnce(article('Статья первой сессии', 'example'))
     .mockResolvedValueOnce(article('Статья следующей сессии', 'example'))
     .mockResolvedValueOnce(article('Статья текущего пользователя', 'example'));

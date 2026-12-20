@@ -204,4 +204,12 @@ describe('knowledgeHubApi', () => {
     expect(response.id).toBe(10);
   });
 
+
+  it('reads the article by encoded slug on the canonical LK endpoint', async () => {
+    const slug = 'ЛК_guide!';
+    const url = apiUrl('/api/v1/landing/knowledge-hub/articles/%D0%9B%D0%9A_guide%21');
+    server.use(http.get(url, () => HttpResponse.json({ success: true, data: { ...articleFixture, slug, content: 'Текст', table_of_contents: [], children: [], related: [] } })));
+    expect(await knowledgeHubApi.getArticle(slug)).toMatchObject({ slug, content: 'Текст' });
+    await expect(knowledgeHubApi.getArticle('../admin')).rejects.toThrow('Материал недоступен.');
+  });
 });
