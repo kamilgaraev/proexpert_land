@@ -292,6 +292,5 @@ export default function AiAssistantPage() {
   if (!access.ready) return <p role="status">Проверяем доступ…</p>;
   if (!access.allowed) return <p role="alert">Помощник недоступен для вашей организации.</p>;
   const scope = JSON.stringify([user.id, user.current_organization_id, getAuthSessionId(token) ?? getAuthSessionVersion()]);
-  const identity = JSON.stringify([scope, getAuthSessionVersion()]);
-  return <AssistantWorkspace key={identity} token={token} scope={scope} />;
+  return <AssistantWorkspace key={scope} token={token} scope={scope} />;
 }

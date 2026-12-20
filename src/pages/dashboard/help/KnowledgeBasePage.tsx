@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { KnowledgeArticleCard } from '@/components/support/KnowledgeArticleCard';
 import { AuthContext } from '@/contexts/AuthContext';
 import { useMostAssistantAccess } from '@/hooks/useMostAssistantAccess';
-import { getAuthSessionVersion } from '@/utils/authTokenStorage';
+import { getAuthSessionId, getAuthSessionVersion } from '@/utils/authTokenStorage';
 import { knowledgeHubApi } from '@/utils/knowledgeHubApi';
 import { encodeKnowledgeArticleSlug, isKnowledgeArticleSlug, KNOWLEDGE_ARTICLES_PATH } from '@/utils/knowledgeArticleRoutes';
 import type { KnowledgeArticleSummary } from '@/types/knowledgeHub';
@@ -77,5 +77,5 @@ export default function KnowledgeBasePage() {
   const { user, token } = useContext(AuthContext);
   const access = useMostAssistantAccess();
   if (!user?.id || !user.current_organization_id || !token) return <p role="alert">Инструкции доступны после входа и выбора организации.</p>;
-  return <KnowledgeCatalog key={JSON.stringify([user.id, user.current_organization_id, getAuthSessionVersion(), contextKey])} contextKey={contextKey} canChat={access.allowed} />;
+  return <KnowledgeCatalog key={JSON.stringify([user.id, user.current_organization_id, getAuthSessionId(token) ?? getAuthSessionVersion(), contextKey])} contextKey={contextKey} canChat={access.allowed} />;
 }

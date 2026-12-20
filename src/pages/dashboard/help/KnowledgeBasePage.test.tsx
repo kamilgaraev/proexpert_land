@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { AuthContext, type AuthContextType } from '@/contexts/AuthContext';
 import type { KnowledgeArticleSummary } from '@/types/knowledgeHub';
+import { clearAuthToken, saveAuthToken } from '@/utils/authTokenStorage';
 import KnowledgeBasePage from './KnowledgeBasePage';
 
 vi.mock('@/hooks/useMostAssistantAccess', () => ({ useMostAssistantAccess: () => ({ ready: true, allowed: true }) }));
@@ -14,7 +15,7 @@ const response = (data: unknown) => HttpResponse.json({ success: true, data });
 const auth: AuthContextType = { user: { id: 7, current_organization_id: 44 } as AuthContextType['user'], token: 'token', isAuthenticated: true, isLoading: false, login: vi.fn(), logout: vi.fn(), register: vi.fn(), fetchUser: vi.fn() };
 const server = setupServer(http.options('*', () => new HttpResponse(null, { status: 204 })));
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => { cleanup(); server.resetHandlers(); });
+afterEach(() => { cleanup(); server.resetHandlers(); clearAuthToken(); });
 afterAll(() => server.close());
 const renderPage = (path = '/dashboard/help/knowledge') => render(<AuthContext.Provider value={auth}><MemoryRouter initialEntries={[path]}><KnowledgeBasePage /></MemoryRouter></AuthContext.Provider>);
 
@@ -41,5 +42,20 @@ describe('Инструкции', () => {
     }));
     renderPage('/dashboard/help/knowledge?context_key=team');
     expect(await screen.findAllByRole('heading', { name: 'Как пригласить сотрудника' })).toHaveLength(1);
+  });
+
+  it('keeps the search draft when the same JWT session refreshes', async () => {
+    const token = (revision: number) => `header.${btoa(JSON.stringify({ session_uuid: 'knowledge-lk', revision }))}.signature`;
+    const first = token(1);
+    const second = token(2);
+    const tree = (authToken: string) => <AuthContext.Provider value={{ ...auth, token: authToken }}><MemoryRouter><KnowledgeBasePage /></MemoryRouter></AuthContext.Provider>;
+    server.use(http.get('*/knowledge-hub/articles', () => response([summary])));
+    saveAuthToken(first);
+    const page = render(tree(first));
+    await screen.findByRole('heading', { name: summary.title });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по инструкциям' }), { target: { value: 'Сотрудники' } });
+    saveAuthToken(second);
+    page.rerender(tree(second));
+    expect(screen.getByRole('textbox', { name: 'Поиск по инструкциям' })).toHaveValue('Сотрудники');
   });
 });

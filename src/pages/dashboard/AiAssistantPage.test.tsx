@@ -227,4 +227,67 @@ describe('Помощник МОСТ', () => {
     act(() => show?.());
     await waitFor(() => expect(count).toBe(1));
   });
+
+  it('keeps the selected chat and pending text when the JWT refreshes within the same session', async () => {
+    const token = (revision: number) => `header.${btoa(JSON.stringify({ session_uuid: 'session-lk', revision }))}.signature`;
+    const first = token(1);
+    const second = token(2);
+    saveAuthToken(first);
+    const inputIds: string[] = [];
+    server.use(http.get(`${base}/conversations`, () => ok([conversation])), http.post(`${base}/conversations/${id}/turns`, async ({ request }) => {
+      const { assistant_input } = await request.json() as { assistant_input: { input_id: string; text: string } };
+      expect(assistant_input.text).toBe('Вопрос из этой сессии');
+      inputIds.push(assistant_input.input_id);
+      if (inputIds.length === 1) return HttpResponse.error();
+      expect(request.headers.get('authorization')).toBe(`Bearer ${second}`);
+      turns = [createTurn(assistant_input.input_id, 'completed')];
+      messages = [message('user', assistant_input.text)];
+      return ok(turns[0], 201);
+    }));
+    const page = render(tree(44, first));
+    await selectChat();
+    fill('Вопрос из этой сессии'); send();
+    await screen.findByRole('button', { name: 'Повторить отправку' });
+    saveAuthToken(second);
+    page.rerender(tree(44, first));
+    expect(screen.getByLabelText('Вопрос помощнику')).toHaveValue('Вопрос из этой сессии');
+    expect(screen.getByRole('button', { name: /Беседа ·/ })).toHaveAttribute('aria-pressed', 'true');
+    page.rerender(tree(44, second));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Повторить отправку' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить отправку' }));
+    await screen.findByText('Вопрос из этой сессии');
+    expect(inputIds).toHaveLength(2);
+    expect(inputIds[1]).toBe(inputIds[0]);
+  });
+
+  it('clears only an expired pending id and lets the user explicitly submit a new question', async () => {
+    const oldTime = Date.now() - 25 * 60 * 60 * 1000;
+    const hex = oldTime.toString(16).padStart(12, '0');
+    const expiredId = `${hex.slice(0, 8)}-${hex.slice(8)}-7111-8111-111111111111`;
+    const scope = JSON.stringify([7, 44, getAuthSessionVersion()]);
+    savePendingInput(scope, id, expiredId);
+    const received: Array<{ input_id: string; text: string }> = [];
+    server.use(http.post(`${base}/conversations/${id}/turns`, async ({ request }) => {
+      const { assistant_input } = await request.json() as { assistant_input: { input_id: string; text: string } };
+      received.push(assistant_input);
+      if (assistant_input.input_id === expiredId) return HttpResponse.json({}, { status: 410 });
+      turns = [createTurn(assistant_input.input_id, 'completed')]; messages = [message('user', assistant_input.text)];
+      return ok(turns[0], 201);
+    }));
+    render(tree()); await selectChat();
+    await screen.findByRole('button', { name: 'Повторить отправку' });
+    fill('Прежний вопрос');
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить отправку' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Срок повторной отправки истёк.');
+    expect(received).toEqual([{ input_id: expiredId, text: 'Прежний вопрос' }]);
+    expect(screen.getByLabelText('Вопрос помощнику')).toHaveValue('Прежний вопрос');
+    expect(screen.getByLabelText('Вопрос помощнику')).toBeEnabled();
+    expect(sessionStorage.length).toBe(0);
+    fill('Новый вопрос'); send();
+    await screen.findByText('Новый вопрос');
+    expect(received).toHaveLength(2);
+    expect(received[1].input_id).not.toBe(expiredId);
+    expect(isInputId(received[1].input_id)).toBe(true);
+    expect(received[1].text).toBe('Новый вопрос');
+  });
 });
