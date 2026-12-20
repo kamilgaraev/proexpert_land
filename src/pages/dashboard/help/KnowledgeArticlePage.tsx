@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { KnowledgeArticleReader } from '@/components/support/KnowledgeArticleReader';
 import { AuthContext } from '@/contexts/AuthContext';
-import { aiAssistantService, AssistantApiError } from '@/services/aiAssistantService';
+import { isAxiosError } from 'axios';
+import { knowledgeHubApi } from '@/utils/knowledgeHubApi';
 import { getAuthSessionVersion } from '@/utils/authTokenStorage';
 import { KNOWLEDGE_ARTICLES_PATH } from '@/utils/knowledgeArticleRoutes';
 import type { KnowledgeArticleDetail } from '@/types/knowledgeHub';
@@ -20,7 +21,7 @@ const KnowledgeArticleView = ({ slug }: { slug?: string }) => {
     const controller = new AbortController();
 
     setIsLoading(true);
-    aiAssistantService.getKnowledgeArticle(slug, controller.signal)
+    knowledgeHubApi.getArticle(slug, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) {
           setArticle(data);
@@ -29,7 +30,7 @@ const KnowledgeArticleView = ({ slug }: { slug?: string }) => {
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) {
-          setError(reason instanceof AssistantApiError && [403, 404].includes(reason.status)
+          setError(isAxiosError(reason) && [403, 404].includes(reason.response?.status ?? 0)
             ? 'Материал не найден или недоступен.'
             : 'Не удалось загрузить материал. Проверьте подключение и попробуйте ещё раз.');
           setArticle(null);

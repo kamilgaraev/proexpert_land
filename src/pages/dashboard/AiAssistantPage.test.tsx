@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import AiAssistantPage, { assistantSourceUrl, assistantUnits } from './AiAssistantPage';
+import KnowledgeArticlePage from './help/KnowledgeArticlePage';
+import { knowledgeHubApi } from '@/utils/knowledgeHubApi';
 import { aiAssistantService, AssistantApiError } from '@/services/aiAssistantService';
 import getEcho from '@/services/echo';
 import { createAiAssistantRequestId } from '@/services/aiAssistantService';
@@ -28,6 +30,7 @@ vi.mock('@/services/aiAssistantService', async (importOriginal) => {
   };
 });
 vi.mock('@/services/echo', () => ({ default: vi.fn() }));
+vi.mock('@/utils/knowledgeHubApi', () => ({ knowledgeHubApi: { getArticle: vi.fn() } }));
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>((done) => { resolve = done; }); return { promise, resolve }; };
 beforeEach(() => {
   vi.mocked(aiAssistantService.getConversations).mockResolvedValue({ items: [{ id: '11', user_id: '7', title: 'Первый' }, { id: '12', user_id: '7', title: 'Второй' }], meta: null });
@@ -132,13 +135,27 @@ describe('AiAssistantPage', () => {
       meta: null,
     });
 
-    render(<MemoryRouter><AiAssistantPage /></MemoryRouter>);
+    vi.mocked(knowledgeHubApi.getArticle).mockResolvedValue({
+      id: 1, title: 'Инструкция ЛК', slug: 'LK_guide-МОСТ', kind: 'guide', kind_label: 'Руководство', status: 'published',
+      excerpt: null, parent_id: null, depth: 0, audiences: [], surfaces: ['lk'], module_slugs: [], context_keys: [],
+      category: null, tags: [], release_version: null, release_date: null, published_at: null, reading_time: 1, is_featured: false, is_pinned: false,
+      content: '<p>Текст статьи.</p>', table_of_contents: [], children: [], related: [],
+    });
+    const auth: AuthContextType = { user: { id: 7, current_organization_id: 44 } as AuthContextType['user'], token: 'article-token',
+      isAuthenticated: true, isLoading: false, login: vi.fn(), logout: vi.fn(), register: vi.fn(), fetchUser: vi.fn() };
+    render(<AuthContext.Provider value={auth}><MemoryRouter><Routes>
+      <Route path="/" element={<AiAssistantPage />} />
+      <Route path="/dashboard/help/knowledge/:slug" element={<KnowledgeArticlePage />} />
+    </Routes></MemoryRouter></AuthContext.Provider>);
     await selectFirst();
     expect(await screen.findByRole('link', { name: 'Настройка ЛК' })).toHaveAttribute('href', article.navigation.url);
     expect(screen.getByRole('link', { name: 'Статья подтверждена' })).toHaveAttribute('href', `${path}/confirmed`);
     expect(screen.queryByRole('link', { name: /Недопустимая ссылка|Другой тип источника|Ссылка из RAG|Ссылка из текста|Непроверенная статья|Старая статья|Статья от пользователя/ }))
       .not.toBeInTheDocument();
     expect(screen.getByText(/\[Ссылка из текста\]/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Настройка ЛК' }));
+    expect(await screen.findByRole('heading', { name: 'Инструкция ЛК' })).toBeInTheDocument();
+    expect(knowledgeHubApi.getArticle).toHaveBeenCalledWith('LK_guide-МОСТ', expect.any(AbortSignal));
   });
 
   it('keeps the new draft and removes only sent attachments after manually checking a timed-out request', async () => {
