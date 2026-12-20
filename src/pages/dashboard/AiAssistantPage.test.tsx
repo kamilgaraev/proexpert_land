@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node';
 import { AuthContext, type AuthContextType } from '@/contexts/AuthContext';
 import { createInputId, createMostAssistantApi, isInputId, type Conversation, type Message, type Turn } from '@/services/mostAssistantApi';
 import { getAuthSessionVersion, saveAuthToken } from '@/utils/authTokenStorage';
-import { savePendingInput } from './mostAssistantInput';
+import { readPendingInput, savePendingInput } from './mostAssistantInput';
 import AiAssistantPage from './AiAssistantPage';
 
 vi.mock('@/utils/api', async (importOriginal) => ({ ...await importOriginal<typeof import('@/utils/api')>(), API_URL: 'https://api.example/api/v1/landing' }));
@@ -260,24 +260,110 @@ describe('Помощник МОСТ', () => {
     expect(inputIds[1]).toBe(inputIds[0]);
   });
 
-  it('clears only an expired pending id and lets the user explicitly submit a new question', async () => {
+  const expiredPendingId = () => {
     const oldTime = Date.now() - 25 * 60 * 60 * 1000;
     const hex = oldTime.toString(16).padStart(12, '0');
     const expiredId = `${hex.slice(0, 8)}-${hex.slice(8)}-7111-8111-111111111111`;
-    const scope = JSON.stringify([7, 44, getAuthSessionVersion()]);
-    savePendingInput(scope, id, expiredId);
-    const received: Array<{ input_id: string; text: string }> = [];
-    server.use(http.post(`${base}/conversations/${id}/turns`, async ({ request }) => {
-      const { assistant_input } = await request.json() as { assistant_input: { input_id: string; text: string } };
-      received.push(assistant_input);
-      if (assistant_input.input_id === expiredId) return HttpResponse.json({}, { status: 410 });
-      turns = [createTurn(assistant_input.input_id, 'completed')]; messages = [message('user', assistant_input.text)];
-      return ok(turns[0], 201);
-    }));
+    savePendingInput(JSON.stringify([7, 44, getAuthSessionVersion()]), id, expiredId);
+    return expiredId;
+  };
+
+  it('restores an accepted turn when replay returns 410 and the input status returns 200', async () => {
+    const expiredId = expiredPendingId();
+    let posted = false;
+    let checked = false;
+    let resolveStatus!: () => void;
+    const statusGate = new Promise<void>((resolve) => { resolveStatus = resolve; });
+    const sent: string[] = [];
+    server.use(
+      http.post(`${base}/conversations/${id}/turns`, async ({ request }) => {
+        const { assistant_input } = await request.json() as { assistant_input: { input_id: string; text: string } };
+        sent.push(assistant_input.input_id);
+        posted = true;
+        return HttpResponse.json({}, { status: 410 });
+      }),
+      http.get(`${base}/conversations/${id}/inputs/${expiredId}`, async () => {
+        if (!posted) return HttpResponse.json({}, { status: 404 });
+        checked = true;
+        await statusGate;
+        turns = [createTurn(expiredId, 'completed')];
+        messages = [message('user', 'Прежний вопрос'), message('assistant', 'Уже готовый ответ')];
+        return ok(turns[0]);
+      }),
+      http.post(`${base}/conversations/${id}/messages/${answerId}/ack`, () => ok({ acknowledged: true })),
+    );
     render(tree()); await selectChat();
     await screen.findByRole('button', { name: 'Повторить отправку' });
     fill('Прежний вопрос');
     fireEvent.click(screen.getByRole('button', { name: 'Повторить отправку' }));
+    await waitFor(() => expect(checked).toBe(true));
+    expect(screen.getByLabelText('Вопрос помощнику')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled();
+    expect(readPendingInput(JSON.stringify([7, 44, getAuthSessionVersion()]), id)).toBe(expiredId);
+    await act(async () => resolveStatus());
+    await screen.findByText('Уже готовый ответ');
+    expect(sent).toEqual([expiredId]);
+    expect(screen.getByLabelText('Вопрос помощнику')).toHaveValue('');
+    expect(sessionStorage.length).toBe(0);
+    expect(screen.queryByText(/Срок повторной отправки истёк/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the input id and disables new submissions when status is unavailable after 410', async () => {
+    const expiredId = expiredPendingId();
+    let posted = false;
+    const sent: string[] = [];
+    server.use(
+      http.post(`${base}/conversations/${id}/turns`, async ({ request }) => {
+        const { assistant_input } = await request.json() as { assistant_input: { input_id: string; text: string } };
+        sent.push(assistant_input.input_id);
+        posted = true;
+        return HttpResponse.json({}, { status: 410 });
+      }),
+      http.get(`${base}/conversations/${id}/inputs/${expiredId}`, () => HttpResponse.json({}, { status: posted ? 503 : 404 })),
+    );
+    render(tree()); await selectChat();
+    await screen.findByRole('button', { name: 'Повторить отправку' });
+    fill('Прежний вопрос');
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить отправку' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось связаться с помощником.');
+    expect(sent).toEqual([expiredId]);
+    expect(screen.getByLabelText('Вопрос помощнику')).toHaveValue('Прежний вопрос');
+    expect(screen.getByLabelText('Вопрос помощнику')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled();
+    expect(readPendingInput(JSON.stringify([7, 44, getAuthSessionVersion()]), id)).toBe(expiredId);
+  });
+
+  it('clears an expired pending id only after a status 404 and lets the user explicitly submit a new question', async () => {
+    const expiredId = expiredPendingId();
+    const received: Array<{ input_id: string; text: string }> = [];
+    let checkedAfterPost = false;
+    let resolveStatus!: () => void;
+    const statusGate = new Promise<void>((resolve) => { resolveStatus = resolve; });
+    server.use(
+      http.post(`${base}/conversations/${id}/turns`, async ({ request }) => {
+        const { assistant_input } = await request.json() as { assistant_input: { input_id: string; text: string } };
+        received.push(assistant_input);
+        if (assistant_input.input_id === expiredId) return HttpResponse.json({}, { status: 410 });
+        turns = [createTurn(assistant_input.input_id, 'completed')]; messages = [message('user', assistant_input.text)];
+        return ok(turns[0], 201);
+      }),
+      http.get(`${base}/conversations/${id}/inputs/${expiredId}`, async () => {
+        if (received.length > 0) {
+          checkedAfterPost = true;
+          await statusGate;
+        }
+        return HttpResponse.json({}, { status: 404 });
+      }),
+    );
+    render(tree()); await selectChat();
+    await screen.findByRole('button', { name: 'Повторить отправку' });
+    fill('Прежний вопрос');
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить отправку' }));
+    await waitFor(() => expect(checkedAfterPost).toBe(true));
+    expect(screen.getByLabelText('Вопрос помощнику')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled();
+    expect(readPendingInput(JSON.stringify([7, 44, getAuthSessionVersion()]), id)).toBe(expiredId);
+    await act(async () => resolveStatus());
     expect(await screen.findByRole('alert')).toHaveTextContent('Срок повторной отправки истёк.');
     expect(received).toEqual([{ input_id: expiredId, text: 'Прежний вопрос' }]);
     expect(screen.getByLabelText('Вопрос помощнику')).toHaveValue('Прежний вопрос');

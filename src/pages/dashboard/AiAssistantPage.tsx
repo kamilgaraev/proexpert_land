@@ -35,6 +35,7 @@ function ConversationView({ api, id, scope, onDenied, pendingInputs }: { api: Mo
   const [draft, setDraft] = useState(() => pendingInputs.get(id)?.text ?? '');
   const [pendingId, setPendingId] = useState(() => pendingInputs.get(id)?.id ?? readPendingInput(scope, id));
   const [canRetry, setCanRetry] = useState(false);
+  const [rejectedInput, setRejectedInput] = useState<{ id: string; status: 410 | 422 } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -64,6 +65,7 @@ function ConversationView({ api, id, scope, onDenied, pendingInputs }: { api: Mo
           try { resolvedInput = await api.inputStatus(id, pendingId, controller.signal); }
           catch (failure) {
             if (!(failure instanceof MostAssistantError && failure.status === 404)) throw failure;
+            resolvedInput = nextTurns.find((turn) => turn.input_id === pendingId) ?? null;
           }
         }
         const nextMessages = await api.messages(id, controller.signal);
@@ -73,13 +75,16 @@ function ConversationView({ api, id, scope, onDenied, pendingInputs }: { api: Mo
         setTurns(hydratedTurns);
         setMessages(nextMessages);
         setLoaded(true);
-        setCanRetry(Boolean(pendingId && !resolvedInput));
-        if (resolvedInput) {
+        const rejected = pendingId && rejectedInput?.id === pendingId ? rejectedInput : null;
+        setCanRetry(Boolean(pendingId && !resolvedInput && !rejected));
+        if (resolvedInput || rejected) {
           savePendingInput(scope, id, null);
           setPendingId(null);
-          setDraft('');
+          setRejectedInput(null);
           sentText.current = null;
           pendingInputs.delete(id);
+          if (resolvedInput) setDraft('');
+          else setError(rejected?.status === 422 ? 'Проверьте текст вопроса и повторите отправку.' : 'Срок повторной отправки истёк. Сервер не принял вопрос. Вы можете отправить новый вопрос.');
         }
         setError((current) => current === unavailableText ? '' : current);
       } catch (failure) {
@@ -101,7 +106,7 @@ function ConversationView({ api, id, scope, onDenied, pendingInputs }: { api: Mo
     };
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [api, id, scope, pendingId, busy, denied, onDenied, pendingInputs]);
+  }, [api, id, scope, pendingId, rejectedInput, busy, denied, onDenied, pendingInputs]);
 
   useEffect(() => {
     const container = transcript.current;
@@ -179,12 +184,8 @@ function ConversationView({ api, id, scope, onDenied, pendingInputs }: { api: Mo
         await api.send(id, inputId, text, signal);
       } catch (failure) {
         if (signal.aborted) return;
-        if (failure instanceof MostAssistantError && [410, 422].includes(failure.status)) {
-          savePendingInput(scope, id, null);
-          setPendingId(null);
-          sentText.current = null;
-          pendingInputs.delete(id);
-          setError(failure.status === 422 ? 'Проверьте текст вопроса и повторите отправку.' : 'Срок повторной отправки истёк. Проверьте историю беседы.');
+        if (failure instanceof MostAssistantError && (failure.status === 410 || failure.status === 422)) {
+          setRejectedInput({ id: inputId, status: failure.status });
           return;
         }
         throw failure;
