@@ -1,8 +1,6 @@
 import { API_URL, authApi, userManagementService } from '@/utils/api';
 import { getJsonAuthHeaders } from '@/utils/authTokenStorage';
 import { aiAssistantRenderer } from '@/utils/aiAssistantRenderer';
-import { encodeKnowledgeArticleSlug, isKnowledgeArticleSlug } from '@/utils/knowledgeArticleRoutes';
-import type { KnowledgeArticleDetail } from '@/types/knowledgeHub';
 import type { OrganizationTeamPage } from '@/types/organization-team';
 import type { AiAssistantAction, AiAssistantActionPreview, AiAssistantAttachment, AiAssistantChatInput, AiAssistantChatResult, AiAssistantChatSubmission, AiAssistantRequestAccepted, AiAssistantRequestTerminated, AiAssistantConversation, AiAssistantCreditsBalance, AiAssistantMemory, AiAssistantMessage, AiAssistantPaginationMeta, AiAssistantParticipant, AiAssistantQuote, AiAssistantRequestStatus, AiAssistantProgress, AiAssistantProgressCode, AiAssistantInterimResult, AiAssistantDocumentSettings, AiAssistantRagStatus, AiAssistantUsage, AiAssistantDocumentCellSource, AiAssistantSourceChunkPreview, AiAssistantSourcePreview } from '@/types/aiAssistant';
 import { DOCUMENT_CELL_PREVIEW_KIND, readDocumentCellPreview } from './assistantDocumentCellPreview';
@@ -157,11 +155,6 @@ export const aiAssistantService = {
     if (data?.kind !== 'source_chunk_preview' || Object.prototype.hasOwnProperty.call(data, 'cell')) {
       throw new Error('Не удалось проверить источник.');
     }
-    return data;
-  },
-  getKnowledgeArticle: async (slug: string, signal?: AbortSignal): Promise<KnowledgeArticleDetail> => {
-    if (!isKnowledgeArticleSlug(slug)) throw new AssistantApiError('Материал не найден или недоступен.', 404);
-    const { data } = await request<KnowledgeArticleDetail>(`/knowledge/articles/${encodeKnowledgeArticleSlug(slug)}`, { signal, redirect: 'error' });
     return data;
   },
   getHistory: async (id: string, page = 1, signal?: AbortSignal) => {
