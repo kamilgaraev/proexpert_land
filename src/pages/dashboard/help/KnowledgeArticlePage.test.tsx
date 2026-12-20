@@ -53,9 +53,9 @@ it('показывает ошибку сети без ложного отсут�
   expect(await screen.findByRole('alert')).toBeInTheDocument();
 });
 
-it('обрабатывает 404 от детального API и оставляет путь к списку инструкций', async () => {
+it.each([403, 404])('обрабатывает %s от детального API и оставляет путь к списку инструкций', async (status) => {
   const getArticle = vi.mocked(knowledgeHubApi.getArticle);
-  getArticle.mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+  getArticle.mockRejectedValue({ isAxiosError: true, response: { status } });
   render(detail());
   expect(await screen.findByRole('alert')).toHaveTextContent('Материал не найден или недоступен.');
   expect(screen.queryByText(/Internal route/)).not.toBeInTheDocument();

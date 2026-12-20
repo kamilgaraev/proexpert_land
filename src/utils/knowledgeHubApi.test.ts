@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
-import { clearAuthToken } from './authTokenStorage';
+import { clearAuthToken, saveAuthToken } from './authTokenStorage';
 
 const apiUrl = (path: string) => new URL(path, 'https://api.1мост.рф').href;
 import { knowledgeHubApi } from './knowledgeHubApi';
@@ -208,8 +208,25 @@ describe('knowledgeHubApi', () => {
   it('reads the article by encoded slug on the canonical LK endpoint', async () => {
     const slug = 'ЛК_guide!';
     const url = apiUrl('/api/v1/landing/knowledge-hub/articles/%D0%9B%D0%9A_guide%21');
-    server.use(http.get(url, () => HttpResponse.json({ success: true, data: { ...articleFixture, slug, content: 'Текст', table_of_contents: [], children: [], related: [] } })));
+    saveAuthToken('article-token');
+    server.use(http.get(url, ({ request }) => {
+      expect(request.headers.get('authorization')).toBe('Bearer article-token');
+      return HttpResponse.json({ success: true, data: { ...articleFixture, slug, content: 'Текст', table_of_contents: [], children: [], related: [] } });
+    }));
     expect(await knowledgeHubApi.getArticle(slug)).toMatchObject({ slug, content: 'Текст' });
     await expect(knowledgeHubApi.getArticle('../admin')).rejects.toThrow('Материал недоступен.');
+  });
+
+  it.each([403, 404])('does not fall back to the assistant when the canonical article GET returns %s', async (status) => {
+    const url = apiUrl('/api/v1/landing/knowledge-hub/articles/invite-admin');
+    saveAuthToken('article-token');
+    let requests = 0;
+    server.use(http.get(url, ({ request }) => {
+      requests++;
+      expect(request.headers.get('authorization')).toBe('Bearer article-token');
+      return HttpResponse.json({ success: false, message: 'Unavailable' }, { status });
+    }));
+    await expect(knowledgeHubApi.getArticle('invite-admin')).rejects.toMatchObject({ response: { status } });
+    expect(requests).toBe(1);
   });
 });

@@ -14,6 +14,7 @@ import type {
 } from '@/types/knowledgeHub';
 
 const KNOWLEDGE_HUB_PATH = '/knowledge-hub';
+const ARTICLE_READ_TIMEOUT = 15_000;
 
 const buildParams = (filters?: KnowledgeHubFilters): URLSearchParams => {
   const params = new URLSearchParams();
@@ -65,7 +66,7 @@ export const knowledgeHubApi = {
     filters?: KnowledgeHubFilters,
     signal?: AbortSignal,
   ): Promise<KnowledgeHubPaginatedResponse<KnowledgeArticleSummary>> => {
-    const response = await api.get(pathWithParams(`${KNOWLEDGE_HUB_PATH}/articles`, filters), { signal });
+    const response = await api.get(pathWithParams(`${KNOWLEDGE_HUB_PATH}/articles`, filters), { signal, timeout: ARTICLE_READ_TIMEOUT });
 
     return unwrapPaginated<KnowledgeArticleSummary>(
       response as { data: KnowledgeHubApiEnvelope<KnowledgeArticleSummary[]> },
@@ -74,7 +75,7 @@ export const knowledgeHubApi = {
 
   getArticle: async (slug: string, signal?: AbortSignal): Promise<KnowledgeArticleDetail> => {
     if (!isKnowledgeArticleSlug(slug)) throw new Error('Материал недоступен.');
-    const response = await api.get<KnowledgeHubApiEnvelope<KnowledgeArticleDetail>>(`${KNOWLEDGE_HUB_PATH}/articles/${encodeKnowledgeArticleSlug(slug)}`, { signal });
+    const response = await api.get<KnowledgeHubApiEnvelope<KnowledgeArticleDetail>>(`${KNOWLEDGE_HUB_PATH}/articles/${encodeKnowledgeArticleSlug(slug)}`, { signal, timeout: ARTICLE_READ_TIMEOUT });
     if (!response.data.success || !response.data.data) throw new Error('Материал недоступен.');
     return response.data.data;
   },
@@ -83,7 +84,7 @@ export const knowledgeHubApi = {
     filters: KnowledgeHubFilters & { q: string },
     signal?: AbortSignal,
   ): Promise<KnowledgeHubPaginatedResponse<KnowledgeSearchResult>> => {
-    const response = await api.get(pathWithParams(`${KNOWLEDGE_HUB_PATH}/search`, filters), { signal });
+    const response = await api.get(pathWithParams(`${KNOWLEDGE_HUB_PATH}/search`, filters), { signal, timeout: ARTICLE_READ_TIMEOUT });
 
     return unwrapPaginated<KnowledgeSearchResult>(
       response as { data: KnowledgeHubApiEnvelope<KnowledgeSearchResult[]> },
@@ -99,7 +100,7 @@ export const knowledgeHubApi = {
   },
 
   getContextHelp: async (filters?: KnowledgeHubFilters, signal?: AbortSignal): Promise<KnowledgeContextHelp> => {
-    const response = await api.get(pathWithParams(`${KNOWLEDGE_HUB_PATH}/context`, filters), { signal });
+    const response = await api.get(pathWithParams(`${KNOWLEDGE_HUB_PATH}/context`, filters), { signal, timeout: ARTICLE_READ_TIMEOUT });
 
     return unwrap<KnowledgeContextHelp>(response as { data: KnowledgeHubApiEnvelope<KnowledgeContextHelp> });
   },

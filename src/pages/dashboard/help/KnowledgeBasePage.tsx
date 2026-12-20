@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, Search } from 'lucide-react';
+import { isAxiosError } from 'axios';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { KnowledgeArticleCard } from '@/components/support/KnowledgeArticleCard';
@@ -18,14 +19,14 @@ function KnowledgeCatalog({ contextKey, canChat }: { contextKey?: string; canCha
   const [lastPage, setLastPage] = useState(1);
   const [items, setItems] = useState<KnowledgeArticleSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
       setLoading(true);
-      setError(false);
+      setError(null);
       try {
         if (contextKey && !search) {
           const result = await knowledgeHubApi.getContextHelp({ context_key: contextKey }, controller.signal);
@@ -38,8 +39,13 @@ function KnowledgeCatalog({ contextKey, canChat }: { contextKey?: string; canCha
           const result = search ? await knowledgeHubApi.searchArticles({ ...filters, q: search }, controller.signal) : await knowledgeHubApi.getArticles(filters, controller.signal);
           if (!controller.signal.aborted) { setItems(result.data); setLastPage(result.meta.last_page); }
         }
-      } catch {
-        if (!controller.signal.aborted) { setItems([]); setError(true); }
+      } catch (failure) {
+        if (!controller.signal.aborted) {
+          setItems([]);
+          setError(isAxiosError(failure) && [401, 403, 404].includes(failure.response?.status ?? 0)
+            ? 'Инструкции недоступны для вашей организации.'
+            : 'Не удалось загрузить инструкции.');
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -61,7 +67,7 @@ function KnowledgeCatalog({ contextKey, canChat }: { contextKey?: string; canCha
       <Input aria-label="Поиск по инструкциям" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск по базе знаний" />
       <Button type="submit" className="gap-2"><Search className="h-4 w-4" />Найти</Button>
     </form>
-    {loading ? <p role="status">Загрузка инструкций…</p> : error ? <div className="space-y-3"><p role="alert">Не удалось загрузить инструкции.</p><Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Повторить загрузку</Button></div> : <>
+    {loading ? <p role="status">Загрузка инструкций…</p> : error ? <div className="space-y-3"><p role="alert">{error}</p><Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Повторить загрузку</Button></div> : <>
       {items.length === 0 && <p className="text-muted-foreground">Инструкции не найдены.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {items.filter((item) => isKnowledgeArticleSlug(item.slug)).map((item) => <KnowledgeArticleCard key={item.id} article={item} to={`${KNOWLEDGE_ARTICLES_PATH}/${encodeKnowledgeArticleSlug(item.slug)}`} />)}
@@ -73,7 +79,7 @@ function KnowledgeCatalog({ contextKey, canChat }: { contextKey?: string; canCha
 
 export default function KnowledgeBasePage() {
   const [params] = useSearchParams();
-  const contextKey = params.get('context_key') || undefined;
+  const contextKey = params.get('context_key')?.slice(0, 120) || undefined;
   const { user, token } = useContext(AuthContext);
   const access = useMostAssistantAccess();
   if (!user?.id || !user.current_organization_id || !token) return <p role="alert">Инструкции доступны после входа и выбора организации.</p>;
