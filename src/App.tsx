@@ -194,7 +194,7 @@ function App({
           <Route path="/machinery-and-labor" element={<SeoClusterPage pageKey="machinery-and-labor" />} />
           <Route path="/change-control" element={<SeoClusterPage pageKey="change-control" />} />
           <Route path="/mobile-app" element={<SeoClusterPage pageKey="mobile-app" />} />
-          <Route path="/ai-estimates" element={<SeoClusterPage pageKey="ai-estimates" />} />
+          <Route path="/ai-estimates" element={<Navigate to="/estimates" replace />} />
           <Route path="/construction-procurement" element={<SeoClusterPage pageKey="construction-procurement" />} />
           <Route path="/site-requests" element={<SeoClusterPage pageKey="site-requests" />} />
           <Route path="/workforce-management" element={<SeoClusterPage pageKey="workforce-management" />} />

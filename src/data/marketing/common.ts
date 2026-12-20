@@ -37,7 +37,6 @@ export const marketingPaths = {
   machineryAndLabor: "/machinery-and-labor",
   changeControl: "/change-control",
   mobileApp: "/mobile-app",
-  aiEstimates: "/ai-estimates",
   constructionProcurement: "/construction-procurement",
   siteRequests: "/site-requests",
   workforceManagement: "/workforce-management",
@@ -262,13 +261,6 @@ export const marketingSeo: Record<string, MarketingSeoMeta> = {
       "Мобильное приложение для строительной компании: задачи, замечания, фотофиксация и материалы на объекте в МОСТ.",
     keywords:
       "мобильное приложение для строительной компании, приложение для стройки, мобильное приложение для прораба",
-  },
-  "ai-estimates": {
-    title: "Разбор чертежей и импорт PDF-смет | МОСТ",
-    description:
-      "Разберите чертёж для предварительной оценки объёмов или извлеките позиции из готовой PDF-сметы. В МОСТ сметчик сверяет результат с исходным файлом.",
-    keywords:
-      "ai смета по чертежу, смета по чертежу, ai для строительства, оценка объемов стройка",
   },
   estimates: {
     title: "Строительные сметы, ФСНБ и импорт ГРАНД-Сметы | МОСТ",

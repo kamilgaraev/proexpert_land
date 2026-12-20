@@ -91,7 +91,6 @@ export const marketingProductSeoLandingPages: Record<
     },
     relatedLinks: [
       { label: "Контроль бюджета стройки", href: marketingPaths.constructionBudgetControl, description: "Сверка плановой стоимости, обязательств и расходов проекта." },
-      { label: "Оценка объёмов по чертежу", href: marketingPaths.aiEstimates, description: "Предварительный расчёт для проверки сметчиком." },
       { label: "Пакеты МОСТ", href: marketingPaths.pricing, description: "Состав пакетов со сметным модулем и нормативами." },
     ],
     blogLinks: [getMarketingBlogLink("estimateResources")],
@@ -2201,12 +2200,6 @@ export const marketingProductSeoLandingPages: Record<
         label: "Контроль бюджета",
         href: marketingPaths.constructionBudgetControl,
         description: "Проверьте финансовые отклонения по объектам.",
-      },
-      {
-        label: "AI-смета",
-        href: marketingPaths.aiEstimates,
-        description:
-          "Познакомьтесь с предварительной оценкой объемов с помощью AI.",
       },
       {
         label: "Enterprise для холдинга",

@@ -21,7 +21,6 @@ export const moduleToPackageSlug: Readonly<Record<string, CommercialPackageSlug>
   'rate-management': 'working-entry',
   'ai-assistant': 'working-entry',
   'data-export': 'working-entry',
-  'ai-estimates': 'working-entry',
   'quality-control': 'quality-safety',
   'safety-management': 'quality-safety',
   'report-templates': 'working-entry',
