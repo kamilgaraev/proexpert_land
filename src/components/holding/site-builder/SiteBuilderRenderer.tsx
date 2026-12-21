@@ -872,7 +872,7 @@ const renderSectionContent = (
 
       {section.type === 'custom_html' && (
         <EditableHotspot active={selectedFieldPath === 'content.html'} onInteract={onEditorInteract} target={{ blockId: section.id, pageId: section.page_id ?? undefined, fieldPath: 'content.html', intent: 'text' }}>
-          <div className="holding-theme-surface rounded-[30px] border border-slate-200 bg-white p-8 shadow-[0_28px_60px_-48px_rgba(15,23,42,0.45)]" dangerouslySetInnerHTML={{ __html: stringValue(section.content.html) || '<p>Custom HTML</p>' }} />
+          <div className="holding-theme-surface rounded-[30px] border border-slate-200 bg-white p-8 shadow-[0_28px_60px_-48px_rgba(15,23,42,0.45)]" dangerouslySetInnerHTML={{ __html: stringValue(section.content.html) || (mode === 'editor' ? '<p>HTML-блок</p>' : '<p>Custom HTML</p>') }} />
         </EditableHotspot>
       )}
     </SectionShell>

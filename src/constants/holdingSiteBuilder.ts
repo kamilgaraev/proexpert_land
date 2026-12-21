@@ -14,19 +14,19 @@ export interface BlockLibraryItem {
 }
 
 export const BLOCK_LIBRARY: BlockLibraryItem[] = [
-  { type: 'hero', label: 'Главный баннер', description: 'Первый экран с оффером и CTA', accent: 'bg-blue-600' },
+  { type: 'hero', label: 'Главный баннер', description: 'Первый экран с заголовком и кнопкой', accent: 'bg-blue-600' },
   { type: 'button', label: 'Кнопка', description: 'Ссылка с настраиваемым оформлением', accent: 'bg-emerald-700' },
-  { type: 'stats', label: 'Показатели', description: 'Цифры доверия и proof-блок', accent: 'bg-slate-700' },
-  { type: 'about', label: 'О холдинге', description: 'Позиционирование и описание компании', accent: 'bg-emerald-600' },
+  { type: 'stats', label: 'Показатели', description: 'Ключевые цифры о компании', accent: 'bg-slate-700' },
+  { type: 'about', label: 'О холдинге', description: 'Информация о компании и её работе', accent: 'bg-emerald-600' },
   { type: 'services', label: 'Услуги', description: 'Основные направления и сервисы', accent: 'bg-amber-500' },
-  { type: 'projects', label: 'Проекты и кейсы', description: 'Портфолио завершенных объектов', accent: 'bg-orange-500' },
+  { type: 'projects', label: 'Проекты и кейсы', description: 'Портфолио завершённых объектов', accent: 'bg-orange-500' },
   { type: 'team', label: 'Команда', description: 'Ключевые сотрудники и роли', accent: 'bg-violet-600' },
-  { type: 'testimonials', label: 'Отзывы', description: 'Социальное доказательство', accent: 'bg-pink-500' },
+  { type: 'testimonials', label: 'Отзывы', description: 'Отзывы клиентов о работе компании', accent: 'bg-pink-500' },
   { type: 'gallery', label: 'Галерея', description: 'Фото работ и медиа', accent: 'bg-cyan-600' },
-  { type: 'faq', label: 'FAQ', description: 'Ответы на частые вопросы', accent: 'bg-lime-600' },
-  { type: 'lead_form', label: 'Лид-форма', description: 'Форма заявки и CTA по сценарию страницы', accent: 'bg-rose-600' },
-  { type: 'contacts', label: 'Контакты', description: 'Телефон, email, адрес и график', accent: 'bg-indigo-600' },
-  { type: 'custom_html', label: 'Custom HTML', description: 'Встраиваемый кастомный блок', accent: 'bg-neutral-700' },
+  { type: 'faq', label: 'Частые вопросы', description: 'Ответы на частые вопросы', accent: 'bg-lime-600' },
+  { type: 'lead_form', label: 'Форма заявки', description: 'Поля для контактов и кнопка отправки', accent: 'bg-rose-600' },
+  { type: 'contacts', label: 'Контакты', description: 'Телефон, почта, адрес и часы работы', accent: 'bg-indigo-600' },
+  { type: 'custom_html', label: 'HTML-блок', description: 'Вставка собственного HTML-кода', accent: 'bg-neutral-700' },
 ];
 
 export const ARRAY_ITEM_TEMPLATES: Record<string, Record<string, unknown>> = {
@@ -63,11 +63,28 @@ export const FIELD_LABELS: Record<string, string> = {
   submit_label: 'Текст кнопки формы',
   success_message: 'Сообщение после отправки',
   phone: 'Телефон',
-  email: 'Email',
+  email: 'Электронная почта',
   address: 'Адрес',
   working_hours: 'Часы работы',
   html: 'HTML-код',
   images: 'Изображения',
+  id: 'Идентификатор',
+  show_count: 'Количество проектов для показа',
+  label: 'Подпись',
+  value: 'Значение',
+  features: 'Особенности',
+  location: 'Местоположение',
+  budget: 'Бюджет',
+  completed_at: 'Дата завершения',
+  name: 'Имя',
+  position: 'Должность',
+  quote: 'Текст отзыва',
+  author: 'Автор',
+  role: 'Компания или должность',
+  url: 'Ссылка',
+  caption: 'Подпись',
+  question: 'Вопрос',
+  answer: 'Ответ',
 };
 
 export const FALLBACK_TEMPLATES: SiteTemplatePreset[] = [

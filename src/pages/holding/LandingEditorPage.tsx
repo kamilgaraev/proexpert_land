@@ -33,13 +33,42 @@ import { usePermissionsContext } from '@/contexts/PermissionsContext';
 import { useHoldingSiteBuilder } from '@/hooks/useHoldingSiteBuilder';
 import type {
   BuilderCanvasFocusTarget,
+  CollaboratorRole,
   EditorPage,
   EditorSection,
   PageTemplatePreset,
   SitePageType,
+  SiteRevision,
 } from '@/types/holding-site-builder';
 
 type InspectorTab = 'content' | 'page' | 'site' | 'blog' | 'revisions';
+
+const pageTypeLabels = new Map(Object.entries({
+  home: 'Главная',
+  about: 'О компании',
+  services: 'Услуги',
+  projects: 'Проекты',
+  blog_index: 'Статьи',
+  blog_post: 'Статья',
+  contacts: 'Контакты',
+  custom: 'Свободная',
+} satisfies Record<SitePageType, string>));
+const creatablePageTypes: SitePageType[] = ['custom', 'about', 'services', 'projects', 'blog_index', 'contacts'];
+
+const collaboratorRoleLabels: Record<CollaboratorRole, string> = {
+  owner: 'Владелец',
+  editor: 'Редактор',
+  publisher: 'Ответственный за публикацию',
+  viewer: 'Только просмотр',
+};
+
+const getSectionTypeLabel = (type: string): string =>
+  BLOCK_LIBRARY.find((item) => item.type === type)?.label ?? 'Секция';
+
+const getRevisionLabel = ({ id, kind, label }: SiteRevision): string => {
+  const publicationTime = kind === 'published' && label?.match(/^Published (\d{4}-\d{2}-\d{2} \d{2}:\d{2})$/)?.[1];
+  return publicationTime ? `Публикация ${publicationTime}` : label || `Версия №${id}`;
+};
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-100';
@@ -190,10 +219,10 @@ const ImageUploadField = ({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="text-sm font-semibold text-slate-950">
-              {uploading ? 'Загрузка в S3...' : 'Перетащите изображение сюда'}
+              {uploading ? 'Загружаем изображение…' : 'Перетащите изображение сюда'}
             </div>
             <div className="mt-1 text-sm text-slate-500">
-              Или выберите файл. Внешний URL тоже можно оставить вручную.
+              Или выберите файл. Можно также указать ссылку на изображение.
             </div>
           </div>
           <button
@@ -259,7 +288,7 @@ const ArrayEditor = ({
           </div>
           <div className="grid gap-3">
             {Object.entries(fieldName === 'projects' ? { ...item, image: item.image ?? '', alt: item.alt ?? '' } : item).map(([key, itemValue]) => (
-              <Field key={key} label={FIELD_LABELS[key] ?? key}>
+              <Field key={key} label={FIELD_LABELS[key] ?? 'Дополнительное поле'}>
                 {onUploadAsset && isImageCollectionField(fieldName, key) ? (
                   <ImageUploadField
                     value={typeof itemValue === 'string' ? itemValue : ''}
@@ -331,12 +360,12 @@ const PageCard = ({
     type="button"
   >
     <div className="flex items-center justify-between gap-3">
-      <div>
+      <div className="min-w-0 break-words">
         <div className="text-sm font-semibold">{page.navigation_label || page.title}</div>
         <div className={`mt-1 text-xs ${active ? 'text-slate-300' : 'text-slate-500'}`}>{page.slug}</div>
       </div>
-      <div className={`rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] ${active ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-500'}`}>
-        {page.page_type}
+      <div className={`max-w-[45%] shrink-0 rounded-full px-2.5 py-1 text-center text-[11px] font-semibold uppercase tracking-[0.12em] ${active ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-500'}`}>
+        {pageTypeLabels.get(page.page_type) ?? 'Страница'}
       </div>
     </div>
   </button>
@@ -366,7 +395,7 @@ const SectionCard = ({
       <div className="flex items-center justify-between gap-3">
         <div>
           <div className="text-sm font-semibold text-slate-950">{section.title}</div>
-          <div className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-500">{section.type}</div>
+          <div className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-500">{getSectionTypeLabel(section.type)}</div>
         </div>
         <div className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 shadow-sm">
           {section.sort_order}
@@ -518,7 +547,7 @@ const LandingEditorPage = () => {
       <div className="rounded-[30px] border border-rose-200 bg-white p-8 shadow-sm">
         <h1 className="text-2xl font-semibold text-slate-950">Конструктор недоступен</h1>
         <p className="mt-3 text-sm leading-7 text-slate-600">
-          Для доступа к модулю нужен permission `multi-organization.website.view`.
+          У вас нет права на просмотр конструктора сайта.
         </p>
       </div>
     );
@@ -577,8 +606,8 @@ const LandingEditorPage = () => {
                   <GlobeAltIcon className="h-4 w-4" />
                   {builder.site.domain}
                 </span>
-                <span>Preview: live draft</span>
-                <span>Public: published snapshot</span>
+                <span>В предпросмотре — текущий черновик</span>
+                <span>На сайте — опубликованная версия</span>
               </div>
             </div>
           </div>
@@ -590,7 +619,7 @@ const LandingEditorPage = () => {
               target="_blank"
             >
               <EyeIcon className="h-4 w-4" />
-              Превью
+              Предпросмотр
             </a>
             <a
               className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
@@ -658,17 +687,14 @@ const LandingEditorPage = () => {
                 <Field label="Новая страница">
                   <input className={inputClassName} value={newPageTitle} onChange={(event) => setNewPageTitle(event.target.value)} />
                 </Field>
-                <Field label="Slug">
+                <Field label="Адрес страницы">
                   <input className={inputClassName} placeholder="/services" value={newPageSlug} onChange={(event) => setNewPageSlug(event.target.value)} />
                 </Field>
                 <Field label="Тип страницы">
                   <select className={inputClassName} value={newPageType} onChange={(event) => setNewPageType(event.target.value as SitePageType)}>
-                    <option value="custom">Свободная страница</option>
-                    <option value="about">О компании</option>
-                    <option value="services">Услуги</option>
-                    <option value="projects">Проекты</option>
-                    <option value="blog_index">Статьи</option>
-                    <option value="contacts">Контакты</option>
+                    {creatablePageTypes.map((type) => (
+                      <option key={type} value={type}>{pageTypeLabels.get(type)}</option>
+                    ))}
                   </select>
                 </Field>
                 <button className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white" onClick={() => void addPage()} type="button">
@@ -732,7 +758,7 @@ const LandingEditorPage = () => {
           </section>
 
           <section className={panelClassName}>
-            <div className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Curated library</div>
+            <div className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Библиотека секций</div>
             <div className="mt-5 grid gap-3">
               {BLOCK_LIBRARY.map((item) => (
                 <button
@@ -752,15 +778,15 @@ const LandingEditorPage = () => {
         <main className="space-y-6">
           <section className={`${panelClassName} overflow-hidden p-0`}>
             <div className="border-b border-slate-200 bg-white px-6 py-4">
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Canvas</div>
+                  <div className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Просмотр страницы</div>
                   <div className="mt-2 text-lg font-semibold text-slate-950">
                     {selectedPage?.navigation_label || selectedPage?.title || builder.site.title}
                   </div>
                 </div>
                 <div className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                  Desktop preview
+                  Вид на компьютере
                 </div>
               </div>
             </div>
@@ -805,7 +831,7 @@ const LandingEditorPage = () => {
               <div>
                 <div className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Секция</div>
                 <div className="mt-2 text-2xl font-semibold text-slate-950">{selectedSection.title}</div>
-                <div className="mt-1 text-sm text-slate-500">{selectedSection.type}</div>
+                <div className="mt-1 text-sm text-slate-500">{getSectionTypeLabel(selectedSection.type)}</div>
               </div>
               <Field label="Название секции">
                 <input
@@ -816,12 +842,13 @@ const LandingEditorPage = () => {
               </Field>
               {contentFields.map(([fieldName, schema]) => {
                 const fieldPath = `content.${fieldName}`;
+                const fieldLabel = FIELD_LABELS[fieldName] ?? 'Дополнительное поле';
 
                 if (schema.type === 'array') {
                   return (
                     <div key={fieldName}>
                       <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">
-                        {FIELD_LABELS[fieldName] ?? fieldName}
+                        {fieldLabel}
                       </div>
                       {selectedSection.bindings[fieldName]?.source && (
                         <Field label="Источник элементов">
@@ -852,7 +879,7 @@ const LandingEditorPage = () => {
 
                 if (isImageField(fieldName, schema.type)) {
                   return (
-                    <Field key={fieldName} label={FIELD_LABELS[fieldName] ?? fieldName}>
+                    <Field key={fieldName} label={fieldLabel}>
                       <ImageUploadField
                         inputRef={(node) => {
                           fieldRefs.current[fieldPath] = node;
@@ -867,7 +894,7 @@ const LandingEditorPage = () => {
 
                 if (schema.type === 'text' || schema.type === 'html') {
                   return (
-                    <Field key={fieldName} label={FIELD_LABELS[fieldName] ?? fieldName}>
+                    <Field key={fieldName} label={fieldLabel}>
                       <textarea
                         ref={(node) => {
                           fieldRefs.current[fieldPath] = node;
@@ -881,7 +908,7 @@ const LandingEditorPage = () => {
                 }
 
                 return (
-                  <Field key={fieldName} label={FIELD_LABELS[fieldName] ?? fieldName}>
+                  <Field key={fieldName} label={fieldLabel}>
                     <input
                       ref={(node) => {
                         fieldRefs.current[fieldPath] = node;
@@ -918,20 +945,20 @@ const LandingEditorPage = () => {
               <Field label="Название">
                 <input className={inputClassName} value={selectedPage.title} onChange={(event) => builder.updatePageDraft(selectedPage.id, { title: event.target.value, navigation_label: event.target.value })} />
               </Field>
-              <Field label="Slug">
+              <Field label="Адрес страницы">
                 <input className={inputClassName} value={selectedPage.slug} onChange={(event) => builder.updatePageDraft(selectedPage.id, { slug: event.target.value })} />
               </Field>
               <Field label="Описание">
                 <textarea className={`${inputClassName} min-h-24`} value={selectedPage.description ?? ''} onChange={(event) => builder.updatePageDraft(selectedPage.id, { description: event.target.value })} />
               </Field>
-              <Field label="SEO title">
+              <Field label="Заголовок для поисковых систем">
                 <input
                   className={inputClassName}
                   value={selectedPage.seo_meta.title ?? ''}
                   onChange={(event) => builder.updatePageDraft(selectedPage.id, { seo_meta: { ...selectedPage.seo_meta, title: event.target.value } })}
                 />
               </Field>
-              <Field label="SEO description">
+              <Field label="Описание для поисковых систем">
                 <textarea
                   className={`${inputClassName} min-h-24`}
                   value={selectedPage.seo_meta.description ?? ''}
@@ -977,7 +1004,7 @@ const LandingEditorPage = () => {
               <Field label="Описание">
                 <textarea className={`${inputClassName} min-h-24`} value={builder.site.description} onChange={(event) => builder.updateSiteDraft({ description: event.target.value })} />
               </Field>
-              <Field label="Logo">
+              <Field label="Логотип">
                 <ImageUploadField
                   value={builder.site.logo_url ?? ''}
                   onChange={(value) => builder.updateSiteDraft({ logo_url: value })}
@@ -988,7 +1015,7 @@ const LandingEditorPage = () => {
                   }}
                 />
               </Field>
-              <Field label="Favicon">
+              <Field label="Значок сайта">
                 <ImageUploadField
                   value={builder.site.favicon_url ?? ''}
                   onChange={(value) => builder.updateSiteDraft({ favicon_url: value })}
@@ -999,10 +1026,10 @@ const LandingEditorPage = () => {
                   }}
                 />
               </Field>
-              <Field label="Default locale">
+              <Field label="Язык сайта по умолчанию">
                 <input className={inputClassName} value={builder.site.default_locale} onChange={(event) => builder.updateSiteDraft({ default_locale: event.target.value })} />
               </Field>
-              <Field label="Enabled locales">
+              <Field label="Доступные языки сайта">
                 <input
                   className={inputClassName}
                   value={builder.site.enabled_locales.join(', ')}
@@ -1038,7 +1065,7 @@ const LandingEditorPage = () => {
               <div className="space-y-3">
                 {builder.revisions.map((revision) => (
                   <div key={revision.id} className="rounded-[24px] border border-slate-200 bg-slate-50 p-4">
-                    <div className="text-sm font-semibold text-slate-950">{revision.label || `Revision #${revision.id}`}</div>
+                    <div className="text-sm font-semibold text-slate-950">{getRevisionLabel(revision)}</div>
                     <div className="mt-1 text-sm text-slate-500">{revision.created_at ? new Date(revision.created_at).toLocaleString('ru-RU') : '—'}</div>
                     <button
                       className="mt-4 rounded-full border border-slate-200 px-3 py-1.5 text-sm hover:border-slate-300"
@@ -1054,7 +1081,7 @@ const LandingEditorPage = () => {
                 {(builder.collaborators ?? []).map((collaborator) => (
                   <div key={collaborator.id} className="rounded-[24px] border border-slate-200 bg-white px-4 py-4">
                     <div className="text-sm font-semibold text-slate-950">{collaborator.user.name || collaborator.user.email}</div>
-                    <div className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-500">{collaborator.role}</div>
+                    <div className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-500">{collaboratorRoleLabels[collaborator.role]}</div>
                   </div>
                 ))}
               </div>
