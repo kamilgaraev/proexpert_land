@@ -5,6 +5,7 @@ const pageTitles: Record<string, string> = {
   '/dashboard/profile': 'Мой профиль',
   '/dashboard/settings': 'Настройки кабинета',
   '/dashboard/help': 'Помощь',
+  '/dashboard/assistant': 'Помощник',
   '/dashboard/help/knowledge': 'Инструкции',
   '/dashboard/help/changelog': 'Что изменилось',
   '/dashboard/support': 'Поддержка',

@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { KnowledgeArticleCard } from '@/components/support/KnowledgeArticleCard';
 import { AuthContext } from '@/contexts/AuthContext';
+import { useMostAssistantAccess } from '@/hooks/useMostAssistantAccess';
 import { getAuthSessionId, getAuthSessionVersion } from '@/utils/authTokenStorage';
 import { knowledgeHubApi } from '@/utils/knowledgeHubApi';
 import { encodeKnowledgeArticleSlug, isKnowledgeArticleSlug, KNOWLEDGE_ARTICLES_PATH } from '@/utils/knowledgeArticleRoutes';
 import type { KnowledgeArticleSummary } from '@/types/knowledgeHub';
 
-function KnowledgeCatalog({ contextKey }: { contextKey?: string }) {
+function KnowledgeCatalog({ contextKey, canChat }: { contextKey?: string; canChat: boolean }) {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -59,6 +60,7 @@ function KnowledgeCatalog({ contextKey }: { contextKey?: string }) {
       <BookOpen className="h-8 w-8 text-primary" aria-hidden="true" />
       <h1 className="text-3xl font-bold">Инструкции</h1>
       <p className="text-muted-foreground">Найдите руководство по работе в МОСТ.</p>
+      {canChat && <Button variant="outline" asChild><Link to="/dashboard/assistant">Открыть помощника МОСТ</Link></Button>}
       {contextKey && <p><Link className="text-primary underline" to={KNOWLEDGE_ARTICLES_PATH}>Все инструкции</Link></p>}
     </header>
     <form className="flex gap-3" onSubmit={submit}>
@@ -79,6 +81,7 @@ export default function KnowledgeBasePage() {
   const [params] = useSearchParams();
   const contextKey = params.get('context_key')?.slice(0, 120) || undefined;
   const { user, token } = useContext(AuthContext);
+  const access = useMostAssistantAccess();
   if (!user?.id || !user.current_organization_id || !token) return <p role="alert">Инструкции доступны после входа и выбора организации.</p>;
-  return <KnowledgeCatalog key={JSON.stringify([user.id, user.current_organization_id, getAuthSessionId(token) ?? getAuthSessionVersion(), contextKey])} contextKey={contextKey} />;
+  return <KnowledgeCatalog key={JSON.stringify([user.id, user.current_organization_id, getAuthSessionId(token) ?? getAuthSessionVersion(), contextKey])} contextKey={contextKey} canChat={access.allowed} />;
 }

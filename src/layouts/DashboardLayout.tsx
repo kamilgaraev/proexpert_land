@@ -19,6 +19,7 @@ import { useAuth } from '@hooks/useAuth';
 import { useDashboardPageTitle } from '@/hooks/useDashboardPageTitle';
 import { useBalance } from '@hooks/useBalance';
 import { useActiveModules, useCanAccess } from '@/hooks/usePermissions';
+import { useMostAssistantAccess } from '@/hooks/useMostAssistantAccess';
 import { useContractorMarketplaceAccess } from '@/hooks/useContractorMarketplaceAccess';
 import { useProfileOnboarding } from '@/hooks/useProfileOnboarding';
 import { useOrganizationProfile } from '@/hooks/useOrganizationProfile';
@@ -236,13 +237,14 @@ const DashboardLayout = () => {
     shouldShowOnboarding,
   ]);
 
+  const assistantAccess = useMostAssistantAccess();
   const supportNavigation = [
-    {
+    ...(assistantAccess.allowed ? [{
       name: 'Помощник МОСТ',
       href: '/dashboard/assistant',
       icon: Bot,
-      description: 'Чаты, подтверждённые ответы и память',
-    },
+      description: 'Личные беседы с помощником',
+    }] : []),
     {
       name: 'Помощь',
       href: '/dashboard/help',
