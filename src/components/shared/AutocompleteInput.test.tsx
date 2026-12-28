@@ -100,4 +100,44 @@ describe('AutocompleteInput', () => {
       'Подсказки временно недоступны. Введите данные вручную.',
     );
   });
+
+  it('searches after an edit when the last selection matched the typed name', async () => {
+    vi.useFakeTimers();
+    const onSearch = vi.fn(async (query: string) => [{ value: query, label: query }]);
+    render(<Harness onSearch={onSearch} />);
+    const input = screen.getByRole('combobox');
+
+    fireEvent.change(input, { target: { value: 'ООО Тест' } });
+    await act(async () => vi.advanceTimersByTime(300));
+    fireEvent.click(screen.getByRole('option', { name: 'ООО Тест' }));
+
+    fireEvent.change(input, { target: { value: 'ООО Тест 2' } });
+    await act(async () => vi.advanceTimersByTime(300));
+
+    expect(onSearch).toHaveBeenLastCalledWith('ООО Тест 2');
+    expect(screen.getByRole('option', { name: 'ООО Тест 2' })).toBeVisible();
+  });
+
+  it('makes previous options unavailable as soon as the query changes', async () => {
+    vi.useFakeTimers();
+    const onSearch = vi.fn(async (query: string) => [{ value: query, label: query }]);
+    render(<Harness onSearch={onSearch} />);
+    const input = screen.getByRole('combobox');
+
+    fireEvent.change(input, { target: { value: 'Старый запрос' } });
+    await act(async () => vi.advanceTimersByTime(300));
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(screen.getByRole('option')).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.change(input, { target: { value: 'Новый запрос' } });
+
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input).toHaveValue('Новый запрос');
+
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(screen.getByRole('option', { name: 'Новый запрос' })).toBeVisible();
+  });
 });

@@ -1,19 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 
-export interface AutocompleteOption {
+export interface AutocompleteOption<T = unknown> {
   value: string;
   label: string;
-  data?: unknown;
+  data?: T;
 }
 
-interface AutocompleteInputProps extends Pick<React.AriaAttributes, 'aria-invalid' | 'aria-describedby'> {
+interface AutocompleteInputProps<T> extends Pick<React.AriaAttributes, 'aria-invalid' | 'aria-describedby'> {
   id?: string;
   name?: string;
   autoComplete?: string;
   value: string;
-  onChange: (value: string, data?: unknown) => void;
-  onSearch: (query: string) => Promise<AutocompleteOption[]>;
+  onChange: (value: string, data?: T) => void;
+  onSearch: (query: string) => Promise<AutocompleteOption<T>[]>;
   placeholder: string;
   className?: string;
   icon?: React.ReactNode;
@@ -21,7 +21,7 @@ interface AutocompleteInputProps extends Pick<React.AriaAttributes, 'aria-invali
   isLoading?: boolean;
 }
 
-const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
+const AutocompleteInput = <T,>({
   id,
   name,
   autoComplete,
@@ -35,15 +35,17 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
   isLoading = false,
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
-}) => {
+}: AutocompleteInputProps<T>) => {
   const generatedId = useId().replace(/:/g, '');
   const inputId = id ?? `autocomplete-${generatedId}`;
   const listboxId = `${inputId}-listbox`;
   const statusId = `${inputId}-status`;
   const [isOpen, setIsOpen] = useState(false);
-  const [options, setOptions] = useState<AutocompleteOption[]>([]);
+  const [results, setResults] = useState<{ value: string; options: AutocompleteOption<T>[] } | null>(null);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [searchError, setSearchError] = useState('');
+  const options = !disabled && results?.value === value ? results.options : [];
+  const isExpanded = isOpen && options.length > 0;
   const containerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef(onSearch);
   const requestSequence = useRef(0);
@@ -75,7 +77,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
     const sequence = ++requestSequence.current;
 
     if (disabled || query.length < 2) {
-      setOptions([]);
+      setResults(null);
       setIsOpen(false);
       setHighlightedIndex(-1);
       setSearchError('');
@@ -84,14 +86,14 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
 
     const timeoutId = window.setTimeout(async () => {
       try {
-        const results = await searchRef.current(query);
+        const matches = await searchRef.current(query);
 
         if (sequence !== requestSequence.current) {
           return;
         }
 
-        setOptions(results);
-        setIsOpen(results.length > 0);
+        setResults({ value, options: matches });
+        setIsOpen(matches.length > 0);
         setHighlightedIndex(-1);
         setSearchError('');
       } catch {
@@ -99,7 +101,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
           return;
         }
 
-        setOptions([]);
+        setResults(null);
         setIsOpen(false);
         setHighlightedIndex(-1);
         setSearchError('Подсказки временно недоступны. Введите данные вручную.');
@@ -112,11 +114,12 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
     };
   }, [disabled, value]);
 
-  const selectOption = (option: AutocompleteOption) => {
-    suppressNextSearch.current = true;
+  const selectOption = (option: AutocompleteOption<T>) => {
+    requestSequence.current += 1;
+    suppressNextSearch.current = option.value !== value;
     onChange(option.value, option.data);
     setIsOpen(false);
-    setOptions([]);
+    setResults(null);
     setHighlightedIndex(-1);
     setSearchError('');
   };
@@ -140,13 +143,13 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
       event.preventDefault();
       setIsOpen(true);
       setHighlightedIndex((current) => current > 0 ? current - 1 : options.length - 1);
-    } else if (event.key === 'Enter' && isOpen && highlightedIndex >= 0) {
+    } else if (event.key === 'Enter' && isExpanded && highlightedIndex >= 0) {
       event.preventDefault();
       selectOption(options[highlightedIndex]);
     }
   };
 
-  const activeOptionId = isOpen && highlightedIndex >= 0
+  const activeOptionId = isExpanded && highlightedIndex >= 0
     ? `${inputId}-option-${highlightedIndex}`
     : undefined;
   const statusMessage = searchError || (isLoading ? 'Загрузка подсказок' : '');
@@ -166,7 +169,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
           autoComplete={autoComplete}
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={isOpen}
+          aria-expanded={isExpanded}
           aria-controls={listboxId}
           aria-activedescendant={activeOptionId}
           aria-invalid={ariaInvalid}
@@ -179,7 +182,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
           disabled={disabled}
           className={className}
         />
-        {(isLoading || isOpen) && (
+        {(isLoading || isExpanded) && (
           <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none" aria-hidden="true">
             {isLoading ? (
               <svg className="animate-spin h-4 w-4 text-steel-400" fill="none" viewBox="0 0 24 24">
@@ -187,7 +190,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
               </svg>
             ) : (
-              <ChevronDownIcon className={`h-4 w-4 text-steel-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+              <ChevronDownIcon className="h-4 w-4 rotate-180 text-steel-400" />
             )}
           </div>
         )}
@@ -197,7 +200,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
         {statusMessage}
       </div>
 
-      {isOpen && options.length > 0 && (
+      {isExpanded && (
         <div
           id={listboxId}
           role="listbox"
