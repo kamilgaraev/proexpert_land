@@ -22,7 +22,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import useDaData from '@/hooks/useDaData';
+import useDaData, { type DaDataAddress, type DaDataOrganization } from '@/hooks/useDaData';
 import AutocompleteInput from '@/components/shared/AutocompleteInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -108,11 +108,19 @@ const RegisterPage = () => {
 
   const handleOrganizationSearch = async (query: string) => {
     const results = await searchOrganizations(query);
-    return results.map(item => ({
-      value: item.data.name.short || item.value,
-      label: item.data.name.short || item.value,
-      data: item.data
-    }));
+    return results.map(({ value, data }) => {
+      const shortName = data.name?.short || value;
+      return {
+        value: shortName,
+        label: [
+          shortName,
+          data.inn && `ИНН ${data.inn}`,
+          data.ogrn && `ОГРН ${data.ogrn}`,
+          data.address?.unrestricted_value,
+        ].filter(Boolean).join(' · '),
+        data,
+      };
+    });
   };
 
   const handleAddressSearch = async (query: string) => {
@@ -133,23 +141,21 @@ const RegisterPage = () => {
     }));
   };
 
-  const handleOrganizationSelect = (value: string, data?: any) => {
+  const handleOrganizationChange = (value: string, data?: DaDataOrganization['data']) => {
     setOrganizationName(value);
-    if (data) {
-      if (data.name?.full) setOrganizationLegalName(data.name.full);
-      if (data.inn) setOrganizationTaxNumber(data.inn);
-      if (data.ogrn) setOrganizationRegistrationNumber(data.ogrn);
-      if (data.address?.unrestricted_value) {
-        setOrganizationAddress(data.address.unrestricted_value);
-      }
-    }
+    setOrganizationLegalName(data?.name?.full ?? '');
+    setOrganizationTaxNumber(data?.inn ?? '');
+    setOrganizationRegistrationNumber(data?.ogrn ?? '');
+    setOrganizationAddress(data?.address?.unrestricted_value ?? '');
+    setOrganizationCity('');
+    setOrganizationPostalCode('');
   };
 
-  const handleAddressSelect = (value: string, data?: any) => {
+  const handleAddressSelect = (value: string, data?: DaDataAddress['data']) => {
     setOrganizationAddress(value);
     if (data) {
-      if (data.city) setOrganizationCity(data.city);
-      if (data.postal_code) setOrganizationPostalCode(data.postal_code);
+      setOrganizationCity(data.city ?? '');
+      setOrganizationPostalCode(data.postal_code ?? '');
     }
   };
 
@@ -318,6 +324,16 @@ const RegisterPage = () => {
       } else if (err.message?.includes('Не удалось подключиться к серверу')) {
         // setShowNetworkError(true);
         setError('Не удалось подключиться к серверу. Проверьте подключение к интернету или попробуйте позже.');
+      } else if (err.errors && typeof err.errors === 'object') {
+        const serverErrors: Record<string, string> = {};
+        for (const [key, messages] of Object.entries(err.errors)) {
+          if (Array.isArray(messages) && typeof messages[0] === 'string') {
+            const field = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+            serverErrors[field] = messages[0];
+          }
+        }
+        setValidationErrors(serverErrors);
+        setError(err.message || 'Ошибка валидации данных на сервере.');
       } else if (err.message?.includes('уже занят')) {
         setValidationErrors(prev => ({
           ...prev,
@@ -325,18 +341,7 @@ const RegisterPage = () => {
         }));
         setError('Email уже зарегистрирован в системе');
       } else {
-        if (err.errors && typeof err.errors === 'object') {
-          const serverErrors: Record<string, string> = {};
-          for (const key in err.errors) {
-            if (Array.isArray(err.errors[key]) && err.errors[key].length > 0) {
-              serverErrors[key] = err.errors[key][0];
-            }
-          }
-          setValidationErrors(serverErrors);
-          setError(err.message || 'Ошибка валидации данных на сервере.');
-        } else {
-          setError(err.message || 'Произошла ошибка при регистрации. Пожалуйста, попробуйте снова.');
-        }
+        setError(err.message || 'Произошла ошибка при регистрации. Пожалуйста, попробуйте снова.');
       }
     } finally {
       submittingRef.current = false;
@@ -352,14 +357,17 @@ const RegisterPage = () => {
     return validationErrors[field] || '';
   };
 
-  // Helper to apply styles to AutocompleteInput or regular inputs if needed, though Shadcn inputs handle their own style usually.
-  // We will pass className to Shadcn components.
-  const getInputClassName = (field: string) => {
-     return cn(
-        "pl-10 h-11",
-        hasError(field) && "border-destructive focus-visible:ring-destructive"
-     )
-  }
+  const getInputClassName = (field: string, className = 'pl-10 h-11') =>
+    cn(className, hasError(field) && 'border-destructive focus-visible:ring-destructive');
+
+  const getFieldErrorAttributes = (field: string) => ({
+    'aria-invalid': hasError(field),
+    'aria-describedby': hasError(field) ? `${field}-error` : undefined,
+  });
+
+  const renderFieldError = (field: string) => hasError(field) && (
+    <p id={`${field}-error`} className="text-xs text-destructive">{getErrorMessage(field)}</p>
+  );
 
   const steps = [
     { id: 1, name: 'Личные данные', description: 'Основная информация' },
@@ -570,76 +578,148 @@ const RegisterPage = () => {
                                 <Label htmlFor="organizationName">Название организации</Label>
                                 <AutocompleteInput
                                     id="organizationName"
-                                    aria-invalid={hasError('organizationName')}
-                                    aria-describedby={hasError('organizationName') ? 'organizationName-error' : undefined}
+                                    {...getFieldErrorAttributes('organizationName')}
                                     name="organizationName"
                                     autoComplete="organization"
                                     value={organizationName}
-                                    onChange={handleOrganizationSelect}
+                                    onChange={handleOrganizationChange}
                                     onSearch={handleOrganizationSearch}
                                     placeholder="ООО СтройКомплект"
                                     className={getInputClassName('organizationName')}
                                     icon={<Building2 className="h-4 w-4 text-muted-foreground" />}
                                     isLoading={isDaDataLoading}
                                 />
-                                {hasError('organizationName') && <p id="organizationName-error" className="text-xs text-destructive">{getErrorMessage('organizationName')}</p>}
+                                {renderFieldError('organizationName')}
+                            </div>
+
+                            <div className="md:col-span-2 space-y-2">
+                                <Label htmlFor="organizationLegalName">Полное юридическое наименование</Label>
+                                <Input
+                                    id="organizationLegalName"
+                                    name="organizationLegalName"
+                                    autoComplete="off"
+                                    {...getFieldErrorAttributes('organizationLegalName')}
+                                    value={organizationLegalName}
+                                    onChange={e => setOrganizationLegalName(e.target.value)}
+                                    className={getInputClassName('organizationLegalName', 'h-11')}
+                                />
+                                {renderFieldError('organizationLegalName')}
                             </div>
 
                             <div className="space-y-2">
                                 <Label htmlFor="organizationTaxNumber">ИНН</Label>
-                                <Input id="organizationTaxNumber" name="organizationTaxNumber" inputMode="numeric" autoComplete="off" value={organizationTaxNumber} onChange={e => setOrganizationTaxNumber(e.target.value)} className="h-11" placeholder="1234567890" />
+                                <Input
+                                    id="organizationTaxNumber"
+                                    name="organizationTaxNumber"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    {...getFieldErrorAttributes('organizationTaxNumber')}
+                                    value={organizationTaxNumber}
+                                    onChange={e => setOrganizationTaxNumber(e.target.value)}
+                                    className={getInputClassName('organizationTaxNumber', 'h-11')}
+                                    placeholder="1234567890"
+                                />
+                                {renderFieldError('organizationTaxNumber')}
                             </div>
 
                             <div className="space-y-2">
                                 <Label htmlFor="organizationRegistrationNumber">ОГРН</Label>
-                                <Input id="organizationRegistrationNumber" name="organizationRegistrationNumber" inputMode="numeric" autoComplete="off" value={organizationRegistrationNumber} onChange={e => setOrganizationRegistrationNumber(e.target.value)} className="h-11" placeholder="1234567890123" />
+                                <Input
+                                    id="organizationRegistrationNumber"
+                                    name="organizationRegistrationNumber"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    {...getFieldErrorAttributes('organizationRegistrationNumber')}
+                                    value={organizationRegistrationNumber}
+                                    onChange={e => setOrganizationRegistrationNumber(e.target.value)}
+                                    className={getInputClassName('organizationRegistrationNumber', 'h-11')}
+                                    placeholder="1234567890123"
+                                />
+                                {renderFieldError('organizationRegistrationNumber')}
                             </div>
 
                              <div className="space-y-2">
                                 <Label htmlFor="organizationPhone">Телефон организации</Label>
-                                <Input id="organizationPhone" name="organizationPhone" type="tel" autoComplete="tel" value={organizationPhone} onChange={e => setOrganizationPhone(e.target.value)} className="h-11" placeholder="+7 (495) 000-00-00" />
+                                <Input
+                                    id="organizationPhone"
+                                    name="organizationPhone"
+                                    type="tel"
+                                    autoComplete="tel"
+                                    {...getFieldErrorAttributes('organizationPhone')}
+                                    value={organizationPhone}
+                                    onChange={e => setOrganizationPhone(e.target.value)}
+                                    className={getInputClassName('organizationPhone', 'h-11')}
+                                    placeholder="+7 (495) 000-00-00"
+                                />
+                                {renderFieldError('organizationPhone')}
                             </div>
 
                              <div className="space-y-2">
                                 <Label htmlFor="organizationEmail">Email организации</Label>
-                                <Input id="organizationEmail" name="organizationEmail" type="email" autoComplete="email" value={organizationEmail} onChange={e => setOrganizationEmail(e.target.value)} className="h-11" placeholder="info@company.com" />
+                                <Input
+                                    id="organizationEmail"
+                                    name="organizationEmail"
+                                    type="email"
+                                    autoComplete="email"
+                                    {...getFieldErrorAttributes('organizationEmail')}
+                                    value={organizationEmail}
+                                    onChange={e => setOrganizationEmail(e.target.value)}
+                                    className={getInputClassName('organizationEmail', 'h-11')}
+                                    placeholder="info@company.com"
+                                />
+                                {renderFieldError('organizationEmail')}
                             </div>
 
                              <div className="md:col-span-2 space-y-2">
                                 <Label htmlFor="organizationAddress">Адрес</Label>
                                 <AutocompleteInput
                                     id="organizationAddress"
+                                    {...getFieldErrorAttributes('organizationAddress')}
                                     name="organizationAddress"
                                     autoComplete="street-address"
                                     value={organizationAddress}
                                     onChange={handleAddressSelect}
                                     onSearch={handleAddressSearch}
                                     placeholder="г. Москва, ул. Ленина, д. 1"
-                                    className="pl-10 h-11"
+                                    className={getInputClassName('organizationAddress')}
                                     icon={<MapPin className="h-4 w-4 text-muted-foreground" />}
                                     isLoading={isDaDataLoading}
                                 />
+                                {renderFieldError('organizationAddress')}
                             </div>
 
                              <div className="space-y-2">
                                 <Label htmlFor="organizationCity">Город</Label>
                                 <AutocompleteInput
                                     id="organizationCity"
+                                    {...getFieldErrorAttributes('organizationCity')}
                                     name="organizationCity"
                                     autoComplete="address-level2"
                                     value={organizationCity}
                                     onChange={handleCitySelect}
                                     onSearch={handleCitySearch}
                                     placeholder="Москва"
-                                    className="pl-10 h-11"
+                                    className={getInputClassName('organizationCity')}
                                     icon={<MapPin className="h-4 w-4 text-muted-foreground" />}
                                     isLoading={isDaDataLoading}
                                 />
+                                {renderFieldError('organizationCity')}
                             </div>
 
                             <div className="space-y-2">
                                 <Label htmlFor="organizationPostalCode">Индекс</Label>
-                                <Input id="organizationPostalCode" name="organizationPostalCode" inputMode="numeric" autoComplete="postal-code" value={organizationPostalCode} onChange={e => setOrganizationPostalCode(e.target.value)} className="h-11" placeholder="101000" />
+                                <Input
+                                    id="organizationPostalCode"
+                                    name="organizationPostalCode"
+                                    inputMode="numeric"
+                                    autoComplete="postal-code"
+                                    {...getFieldErrorAttributes('organizationPostalCode')}
+                                    value={organizationPostalCode}
+                                    onChange={e => setOrganizationPostalCode(e.target.value)}
+                                    className={getInputClassName('organizationPostalCode', 'h-11')}
+                                    placeholder="101000"
+                                />
+                                {renderFieldError('organizationPostalCode')}
                             </div>
                         </div>
 
