@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import BillingPage from './BillingPage';
+import DashboardPage from './DashboardPage';
 import { saveAuthToken } from '@/utils/authTokenStorage';
 import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { permissionsManager } from '@/services/permissionsManager';
@@ -16,10 +17,18 @@ vi.mock('@/utils/conversionTracking', () => ({ trackPaidOrder }));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ isAuthenticated: true, isLoading: false, token: 'test-token' }),
 }));
-vi.mock('@/hooks/usePermissions', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/hooks/usePermissions')>(),
-  useCanAccess: ({ permission }: { permission?: string }) => permission === 'billing.manage' ? access.manage : access.view,
-}));
+vi.mock('@/hooks/usePermissions', async (importOriginal) => {
+  const permissions = await importOriginal<typeof import('@/hooks/usePermissions')>();
+  return {
+    ...permissions,
+    useCanAccess: (options: Parameters<typeof permissions.useCanAccess>[0]) => {
+      const allowed = permissions.useCanAccess(options);
+      if (options.permission === 'billing.manage') return access.manage;
+      if (options.permission === 'billing.view') return access.view;
+      return allowed;
+    },
+  };
+});
 
 const baseUrl = 'https://api.xn--1-xtbgmf.xn--p1ai/api/v1/landing';
 const packageSlugs = ['working-entry', 'supply-warehouse', 'finance-contracts', 'quality-safety', 'workforce-output', 'machinery', 'sales-contractors'];
@@ -51,6 +60,7 @@ const packages = Array.from({ length: 7 }, (_, index) => ({
 
 let accountStatus = 'active';
 let activeModules: string[] = [];
+let projectCreationAllowed = false;
 let permissionsRequests = 0;
 let permissionsUnavailable = false;
 const server = setupServer(
@@ -61,7 +71,9 @@ const server = setupServer(
     permissionsRequests += 1;
     if (permissionsUnavailable) return HttpResponse.json({ success: false }, { status: 503 });
     return HttpResponse.json({ success: true, data: {
-      user_id: 1, organization_id: 1, permissions_flat: [], roles: [], interfaces: ['lk'], active_modules: activeModules,
+      user_id: 1, organization_id: 1, roles: [], active_modules: activeModules,
+      permissions_flat: projectCreationAllowed ? ['admin.projects.edit'] : [],
+      interfaces: projectCreationAllowed ? ['lk', 'admin'] : ['lk'],
     } });
   }),
   http.get(`${baseUrl}/packages`, () => HttpResponse.json({ success: true, data: packages })),
@@ -167,12 +179,13 @@ const ModuleAccess = () => {
   const { hasModule } = usePermissions();
   return hasModule('basic-warehouse') ? <a href="/dashboard/warehouse">Открыть склад</a> : null;
 };
-const renderPage = (showModuleAccess = false) => render(
+const renderPage = (showModuleAccess = false, showDashboard = false) => render(
   <MemoryRouter>
     <PermissionsProvider>
       <DashboardProtectedRoute>
         <BillingPage />
         {showModuleAccess && <ModuleAccess />}
+        {showDashboard && <DashboardPage />}
       </DashboardProtectedRoute>
     </PermissionsProvider>
   </MemoryRouter>,
@@ -183,6 +196,7 @@ beforeEach(() => {
   saveAuthToken('test-token');
   permissionsManager.clear();
   activeModules = [];
+  projectCreationAllowed = false;
   permissionsRequests = 0;
   permissionsUnavailable = false;
 });
@@ -1042,6 +1056,117 @@ describe('BillingPage commercial packages', () => {
   it('показывает authoritative использованный trial сразу после reload', async () => {
     renderPage();
     expect(await screen.findByRole('button', { name: 'Пробный доступ уже использован' })).toBeDisabled();
+  });
+
+  describe('подключение пробного пакета', () => {
+    let trialResponseStatus: number;
+    let trialRequests: number;
+    let trialStarted: boolean;
+    let packagesUnavailable: boolean;
+
+    beforeEach(() => {
+      trialResponseStatus = 201;
+      trialRequests = 0;
+      trialStarted = false;
+      packagesUnavailable = false;
+      server.use(
+        http.get(`${baseUrl}/dashboard`, () => HttpResponse.json({ success: true, data: { projects: { total: 0 } } })),
+        http.get(`${baseUrl}/packages`, () => {
+          if (packagesUnavailable) return HttpResponse.json({ success: false }, { status: 503 });
+          return HttpResponse.json({ success: true, data: packages.map((item) => item.slug === 'working-entry' ? {
+            ...item,
+            is_active: trialStarted,
+            status: trialStarted ? 'trialing' : null,
+            access_source: trialStarted ? 'trial' : null,
+            trial_ends_at: trialStarted ? '2030-07-04T09:00:00Z' : null,
+            trial_available: !trialStarted,
+            trial_used: trialStarted,
+          } : item) });
+        }),
+        http.post(`${baseUrl}/packages/working-entry/trial`, async () => {
+          trialRequests += 1;
+          await delay(50);
+          if (trialResponseStatus === 403) return HttpResponse.json({ success: false }, { status: 403 });
+          trialStarted = true;
+          projectCreationAllowed = true;
+          activeModules = ['basic-warehouse'];
+          return HttpResponse.json({ success: trialResponseStatus === 201, data: {} }, { status: trialResponseStatus });
+        }),
+      );
+    });
+
+    const renderTrial = async () => {
+      await permissionsManager.load('lk');
+      renderPage(true, true);
+      const heading = await screen.findByRole('heading', { name: 'Пакет 1' });
+      return within(heading.closest('article') as HTMLElement).getByRole('button', { name: 'Попробовать 3 дня' });
+    };
+
+    it.each([201, 409])('обновляет доступ и ссылку на первый проект для активного пробного пакета после HTTP %s', async (status) => {
+      trialResponseStatus = status;
+      const button = await renderTrial();
+      expect(screen.queryByRole('link', { name: 'Новый проект' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Открыть склад' })).not.toBeInTheDocument();
+
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+
+      const connected = within(screen.getByRole('region', { name: 'Подключённые пакеты' }));
+      const heading = await connected.findByRole('heading', { name: 'Пакет 1' });
+      const card = within(heading.closest('article') as HTMLElement);
+      expect(card.getByText('Пробный доступ')).toBeInTheDocument();
+      expect(card.getByText(/^Пробный доступ: /)).toBeInTheDocument();
+      expect(card.queryByRole('button', { name: 'Попробовать 3 дня' })).not.toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: 'Новый проект' })).toHaveAttribute('href', 'https://admin.1мост.рф/projects/create');
+      expect(await screen.findByRole('link', { name: /Создать проект/ })).toHaveAttribute('href', 'https://admin.1мост.рф/projects/create');
+      expect(screen.getByRole('link', { name: 'Открыть склад' })).toBeInTheDocument();
+      expect(permissionsRequests).toBe(2);
+      expect(trialRequests).toBe(1);
+    });
+
+    it('показывает отказ в подключении пробного пакета и сохраняет действующие права', async () => {
+      trialResponseStatus = 403;
+      const button = await renderTrial();
+
+      fireEvent.click(button);
+
+      expect(await screen.findByText('У вас нет права подключать пробный доступ для этой организации.')).toBeInTheDocument();
+      expect(button).toBeEnabled();
+      expect(screen.queryByRole('link', { name: 'Новый проект' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Обновить данные доступа' })).not.toBeInTheDocument();
+      expect(permissionsRequests).toBe(1);
+      expect(trialRequests).toBe(1);
+    });
+
+    it.each(['права', 'каталог'])('повторяет только чтение после ошибки обновления данных «%s»', async (failedResource) => {
+      const button = await renderTrial();
+      permissionsUnavailable = failedResource === 'права';
+      packagesUnavailable = failedResource === 'каталог';
+
+      fireEvent.click(button);
+
+      expect(await screen.findByText('Пробный доступ подключён. Не удалось обновить данные о пакетах или правах доступа.')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Пакеты для вашей команды' })).toBeInTheDocument();
+      if (permissionsUnavailable) {
+        expect(screen.queryByRole('link', { name: 'Новый проект' })).not.toBeInTheDocument();
+        expect(screen.getByText(/^Пробный доступ: /)).toBeInTheDocument();
+      } else {
+        expect(screen.getByRole('link', { name: 'Новый проект' })).toBeInTheDocument();
+        expect(button).toBeDisabled();
+      }
+
+      permissionsUnavailable = false;
+      packagesUnavailable = false;
+      fireEvent.click(screen.getByRole('button', { name: 'Обновить данные доступа' }));
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Обновить данные доступа' })).not.toBeInTheDocument());
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Новый проект' })).toBeInTheDocument();
+      expect(screen.getByText(/^Пробный доступ: /)).toBeInTheDocument();
+      expect(permissionsRequests).toBe(3);
+      expect(trialRequests).toBe(1);
+    });
   });
 
   it('восстанавливает после reload запланированное сокращение с точными пакетами и датой', async () => {
