@@ -101,6 +101,8 @@ const BillingPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [trialBusy, setTrialBusy] = useState(false);
+  const [trialRefreshFailed, setTrialRefreshFailed] = useState(false);
   const [bankCheckoutNotice, setBankCheckoutNotice] = useState<string | null>(null);
   const [bankCheckoutRefresh, setBankCheckoutRefresh] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
@@ -368,20 +370,46 @@ const BillingPage = () => {
     preloadFunnelTracking();
   }, []);
 
+  const refreshTrialAccess = async (packageItems?: CommercialPackage[]) => {
+    const [catalog, access] = await Promise.allSettled([
+      packageItems ?? commercialBillingService.getPackages(),
+      reloadPermissions({ force: true }),
+    ]);
+    if (catalog.status === 'fulfilled') setPackages(catalog.value);
+    setTrialRefreshFailed(catalog.status === 'rejected' || access.status === 'rejected' || !access.value);
+  };
+
+  const retryTrialAccess = async () => {
+    setTrialBusy(true);
+    try {
+      await refreshTrialAccess();
+    } finally {
+      setTrialBusy(false);
+    }
+  };
+
   const startTrial = async (packageSlug: string) => {
-    if (isCorporate) return;
-    setActionBusy(`trial:${packageSlug}`);
+    if (!canManage || isCorporate || trialBusy || trialRefreshFailed) return;
+    setTrialBusy(true);
     setActionError(null);
     try {
       await commercialBillingService.startTrial(packageSlug);
       trackFunnelEvent('trial_started', { package: packageSlug });
-      const updated = await commercialBillingService.getPackages();
-      setPackages(updated);
+      await refreshTrialAccess();
     } catch (requestError) {
-      if (requestError instanceof CommercialApiError && requestError.status === 409) setPackages(await commercialBillingService.getPackages());
-      setActionError(errorText(requestError));
+      if (requestError instanceof CommercialApiError && requestError.status === 409) {
+        const updated = await commercialBillingService.getPackages().catch(() => null);
+        if (updated?.some((item) => item.slug === packageSlug && item.isActive && item.accessSource === 'trial')) {
+          await refreshTrialAccess(updated);
+          return;
+        }
+        if (updated) setPackages(updated);
+      }
+      setActionError(requestError instanceof CommercialApiError && requestError.status === 403
+        ? 'У вас нет права подключать пробный доступ для этой организации.'
+        : errorText(requestError));
     } finally {
-      setActionBusy(null);
+      setTrialBusy(false);
     }
   };
 
@@ -655,11 +683,19 @@ const BillingPage = () => {
               <h2 id="connected-packages-title" className="mt-2 text-2xl font-semibold">Подключённые пакеты</h2>
               <p className="mt-1 text-sm text-muted-foreground">Эти возможности уже доступны вашей команде.</p>
             </div>
+            {trialRefreshFailed ? (
+              <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">
+                <p role="alert">Пробный доступ подключён. Не удалось обновить данные о пакетах или правах доступа.</p>
+                <Button variant="outline" disabled={trialBusy} onClick={() => void retryTrialAccess()}>
+                  {trialBusy ? 'Обновляем…' : 'Обновить данные доступа'}
+                </Button>
+              </div>
+            ) : null}
             {connectedPackages.length > 0 ? <div className="grid gap-4 md:grid-cols-2">
               {connectedPackages.map((item) => {
                 const manualGrant = item.accessSource === 'manual_grant';
                 const scheduledForRemoval = scheduledRemoved.includes(item.slug);
-                const pendingRemoval = !manualGrant && (scheduledForRemoval || (!fullSuite && !selected.includes(item.slug)));
+                const pendingRemoval = !manualGrant && item.accessSource !== 'trial' && (scheduledForRemoval || (!fullSuite && !selected.includes(item.slug)));
                 const canDisconnect = !isCorporate && item.accessSource === 'paid_package' && !scheduledForRemoval;
                 const grantPurchaseLabel = selected.includes(item.slug) ? 'Убрать из заказа' : 'Добавить в заказ';
                 const effectiveDateLabel = manualGrant
@@ -705,7 +741,7 @@ const BillingPage = () => {
                   pendingAction={pendingAdd ? 'add' : null}
                   primaryActionLabel={isCorporate ? null : pendingAdd ? 'Убрать из изменений' : 'Добавить'}
                   secondaryActionLabel={isCorporate ? null : item.trialUsed ? 'Пробный доступ уже использован' : item.slug === 'working-entry' || item.trialAvailable ? 'Попробовать 3 дня' : 'После оплаты рабочего входа'}
-                  secondaryActionDisabled={!item.trialAvailable || item.trialUsed || actionBusy === `trial:${item.slug}`}
+                  secondaryActionDisabled={!item.trialAvailable || item.trialUsed || trialBusy || trialRefreshFailed}
                   disabled={!canManage || isGrace || isCorporate || renewSubscription}
                   onPrimaryAction={() => togglePackage(item.slug)}
                   onSecondaryAction={() => void startTrial(item.slug)}
