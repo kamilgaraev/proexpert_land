@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { ArrowUpRightIcon, PlusIcon } from "@heroicons/react/24/outline";
 import ContactForm from "@/components/landing/ContactForm";
+import ProcurementComparison from "@/components/marketing/ProcurementComparison";
 import JournalShowcase, {
   JournalHero,
 } from "@/components/marketing/JournalShowcase";
@@ -199,15 +200,25 @@ const editorialScenes: Partial<
   },
 };
 
+const exampleLinks: Record<string, { label: string; href: string }> = {
+  "construction-procurement": { label: "Пример закупки", href: "#process-comparison" },
+  "general-work-journal": { label: "Посмотреть журнал", href: "#journal-interface" },
+  "handover-acceptance": { label: "Как закрыть замечание", href: "#workflow" },
+  "change-control": { label: "Пример запроса RFI", href: "#process-comparison" },
+  "construction-crm": { label: "Пример сделки", href: "#process-comparison" },
+  "pto-software": { label: "Пример проверки комплекта", href: "#workflow" },
+  "construction-safety": { label: "Что указать в наряде", href: "#process-comparison" },
+  "estimates": { label: "Как собрать смету", href: "#workflow" },
+};
+
 const SeoClusterPage = ({ pageKey }: SeoClusterPageProps) => {
   const page = marketingSeoLandingPages[pageKey];
   const isJournalPage = pageKey === "general-work-journal";
   const isProcurementPage = pageKey === "construction-procurement";
-  const secondaryAction = isProcurementPage
-    ? { label: "Пример закупки", href: "#process-comparison" }
-    : isJournalPage
-      ? { label: "Посмотреть журнал", href: "#journal-interface" }
-      : { label: "Смотреть все решения", href: marketingPaths.solutions };
+  const secondaryAction = exampleLinks[pageKey] ?? {
+    label: "Смотреть все решения",
+    href: marketingPaths.solutions,
+  };
   const editorialScene = editorialScenes[pageKey];
   const scene = materialScenarios.has(pageKey)
     ? "material"
@@ -239,7 +250,9 @@ const SeoClusterPage = ({ pageKey }: SeoClusterPageProps) => {
             label: "Порядок работы",
             href: page.workflow ? "#workflow" : "#process-comparison",
           },
-          { label: "Возможности", href: "#automation" },
+          isProcurementPage
+            ? { label: "Сравнить цены", href: "#compare-offers" }
+            : { label: "Возможности", href: "#automation" },
           { label: "Вопросы и условия", href: "#faq" },
         ]}
         aside={
@@ -349,6 +362,7 @@ const SeoClusterPage = ({ pageKey }: SeoClusterPageProps) => {
               </p>
             ) : null}
           </div>
+          {isProcurementPage && <ProcurementComparison />}
         </div>
       </section>
 

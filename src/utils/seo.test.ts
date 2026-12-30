@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { marketingSitemapRoutes } from '@/data/marketingRegistry';
+import { marketingSeoLandingPages, marketingSitemapRoutes } from '@/data/marketingRegistry';
 import { buildArticleDocumentProps } from '@/pages/catch-all.page.server';
 import { normalizeArticleTitleBrand } from './seo';
 import {
@@ -85,6 +85,32 @@ describe('getPageSEOData', () => {
 });
 
 describe('buildStructuredDataGraph', () => {
+  it('связывает страницу решения с МОСТ и сохраняет один набор видимых ответов', () => {
+    const root = 'https://1мост.рф';
+    const productId = generateSoftwareSchema()['@id'];
+    expect(productId).toBe(`${root}/#software`);
+    for (const page of Object.values(marketingSeoLandingPages)) {
+      const seo = getPageSEOData(page.path);
+      const graph = buildStructuredDataGraph({ ...seo, pathname: page.path })['@graph'];
+      const serviceId = `${seo.canonicalUrl}#service`;
+      expect(graph.find(node => node['@type'] === 'WebPage')).toMatchObject({
+        isPartOf: { '@id': `${root}/#website` },
+        mainEntity: { '@id': serviceId },
+        about: { '@id': productId },
+      });
+      expect(graph.filter(node => node['@type'] === 'Service')).toEqual([
+        expect.objectContaining({ '@id': serviceId, provider: expect.objectContaining({ '@id': `${root}/#organization` }) }),
+      ]);
+      expect(graph.filter(node => node['@type'] === 'FAQPage')).toEqual([
+        expect.objectContaining({
+          mainEntity: page.faq.map(item => ({
+            '@type': 'Question', name: item.question, acceptedAnswer: { '@type': 'Answer', text: item.answer },
+          })),
+        }),
+      ]);
+    }
+  });
+
   const baseInput = {
     pathname: '/features',
     title: 'Возможности МОСТ',

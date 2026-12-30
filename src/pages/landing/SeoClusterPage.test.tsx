@@ -172,6 +172,20 @@ describe("SeoClusterPage workflow", () => {
     ).toHaveAttribute("href", "#journal-interface");
   });
 
+  it.each([
+    ["handover-acceptance", "Как закрыть замечание", "помещении 204"],
+    ["change-control", "Пример запроса RFI", "RFI-014"],
+    ["construction-crm", "Пример сделки", "Карточка сделки"],
+    ["pto-software", "Пример проверки комплекта", "трубопровода"],
+    ["construction-safety", "Что указать в наряде", "Наряд-допуск"],
+    ["estimates", "Как собрать смету", "Проверьте позиции"],
+  ])("ведёт из первого экрана к примеру на %s", (pageKey, name, content) => {
+    const { container } = render(<SeoClusterPage pageKey={pageKey} />);
+    const href = screen.getByRole("link", { name }).getAttribute("href")!;
+    expect(container.querySelector(href)).toHaveTextContent(content);
+    expect(container.querySelector("#compare-offers")).toBeNull();
+  });
+
   it("uses verifiable process properties instead of result promises", () => {
     const processEvidence =
       /карточ|запис|статус|ответствен|связь|связыва|истори|маршрут|объект|документ|рол|заяв|предлож|верс|комплект|инструктаж|предписан|дефект|провер|зон|перечень|смен|техник|наряд|выработ|запрос|изменен|лимит|справочник|сигнал|решен|кандидат|потребност|приглашен|контрагент|платеж|счет|факт|данн|черт[её]ж|несоответств|допработ|расценк|ведомост|каталог|объ[её]м|планов/iu;
