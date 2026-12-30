@@ -141,18 +141,21 @@ describe('BlogArticlePage SEO for unavailable articles', () => {
   it.each([
     ['obshchiy-zhurnal-rabot-v-stroitelstve', '/general-work-journal#workflow'],
     ['akt-osvidetelstvovaniya-skrytyh-rabot', '/construction-documents#workflow'],
-  ])('отправляет по одному событию на ссылку шаблона и CTA в %s', (slug, productLink) => {
+    ['programma-dlya-snabzheniya-v-stroitelstve', '/construction-procurement#workflow'],
+    ['snabzhenie-v-stroitelstve', '/construction-procurement#process-comparison'],
+  ])('отправляет по одному событию на ссылку шаблона и CTA в %s', async (slug, productLink) => {
     blogApiMocks.getRelatedArticles.mockResolvedValue([]);
     const article = {
       ...createArticle(slug),
       content: [
         '<a href="https://files.example.test/example.xlsx?private=example" class="blog-material__download" download="example.xlsx">Шаблон <span>Excel</span></a>',
-        `<a href="${productLink}" class="blog-cta-link">Процесс в МОСТ</a>`,
+        `<a href="${productLink}" ${slug.includes('snabzhen') ? '' : 'class="blog-cta-link"'}>Процесс в МОСТ</a>`,
         '<a href="/contact" class="blog-cta-link">Обсудить</a>',
       ].join(''),
     };
     const view = renderRoutes(<BlogArticlePage initialArticle={article} />, `/blog/${slug}`);
     view.container.addEventListener('click', (event) => event.preventDefault());
+    await waitFor(() => expect(blogApiMocks.getRelatedArticles).toHaveBeenCalled());
     fireEvent.click(screen.getByText('Excel'));
     fireEvent.click(screen.getByRole('link', { name: 'Процесс в МОСТ' }));
     fireEvent.click(screen.getByRole('link', { name: 'Обсудить' }));
@@ -161,6 +164,42 @@ describe('BlogArticlePage SEO for unavailable articles', () => {
       ['blog_template_click', { article_slug: slug }],
       ['blog_product_click', { article_slug: slug, product: productLink }],
     ]);
+  });
+
+  it('показывает переход к сравнению с доставкой и измеряет только разрешённые ссылки', async () => {
+    const slug = 'konkurentnyy-list-v-stroitelstve';
+    const product = '/construction-procurement#compare-offers';
+    blogApiMocks.getRelatedArticles.mockResolvedValue([]);
+    const article = {
+      ...createArticle(slug),
+      content: '<a href="/construction-procurement?private=1">Другая ссылка</a><a href="/file" download class="blog-material__download">Шаблон</a>',
+    };
+    const view = renderRoutes(<BlogArticlePage initialArticle={article} />, `/blog/${slug}`);
+    view.container.addEventListener('click', (event) => event.preventDefault());
+    const link = await screen.findByRole('link', { name: /Сравнить два предложения с доставкой/ });
+    expect(link).toHaveAttribute('href', product);
+    fireEvent.click(link);
+    fireEvent.click(screen.getByText('Другая ссылка'));
+    fireEvent.click(screen.getByText('Шаблон'));
+    expect(vi.mocked(trackYandexEvent).mock.calls).toEqual([
+      ['blog_product_click', { article_slug: slug, product }],
+      ['blog_template_click', { article_slug: slug }],
+    ]);
+  });
+
+  it('не показывает ссылку и не учитывает переход для черновика', async () => {
+    const slug = 'konkurentnyy-list-v-stroitelstve';
+    const article = {
+      ...createArticle(slug), status: 'draft' as const, is_published: false,
+      content: '<a href="/file" download class="blog-material__download">Шаблон</a>',
+    };
+    blogApiMocks.getRelatedArticles.mockResolvedValue([]);
+    const view = renderRoutes(<BlogArticlePage initialArticle={article} />, `/blog/${slug}`);
+    view.container.addEventListener('click', (event) => event.preventDefault());
+    await waitFor(() => expect(blogApiMocks.getRelatedArticles).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('Шаблон'));
+    expect(screen.queryByRole('link', { name: /Сравнить два предложения/ })).toBeNull();
+    expect(trackYandexEvent).not.toHaveBeenCalled();
   });
 
   it('preserves the server 404 SEO state during hydration', async () => {

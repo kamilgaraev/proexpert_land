@@ -22,9 +22,47 @@ interface BlogArticlePageProps {
 const ARTICLE_NOT_FOUND_MESSAGE = "Статья не найдена или временно недоступна.";
 const BASE_URL = "https://1мост.рф";
 
-const templateArticleProducts = new Map([
-  ["obshchiy-zhurnal-rabot-v-stroitelstve", "/general-work-journal#workflow"],
-  ["akt-osvidetelstvovaniya-skrytyh-rabot", "/construction-documents#workflow"],
+const templateArticleProducts = new Map<string, { href: string; label?: string }>([
+  ["obshchiy-zhurnal-rabot-v-stroitelstve", { href: "/general-work-journal#workflow" }],
+  ["akt-osvidetelstvovaniya-skrytyh-rabot", { href: "/construction-documents#workflow" }],
+  ["programma-dlya-snabzheniya-v-stroitelstve", { href: "/construction-procurement#workflow" }],
+  ["snabzhenie-v-stroitelstve", { href: "/construction-procurement#process-comparison" }],
+  ["konkurentnyy-list-v-stroitelstve", {
+    href: "/construction-procurement#compare-offers",
+    label: "Сравнить два предложения с доставкой",
+  }],
+  ["naryad-dopusk-v-stroitelstve", {
+    href: "/construction-safety#process-comparison",
+    label: "Что указать в наряде-допуске в МОСТ",
+  }],
+  ["spetsialnye-zhurnaly-rabot", {
+    href: "/general-work-journal#workflow",
+    label: "Как в МОСТ проверяют запись за смену в общем журнале",
+  }],
+  ["shablony-dlya-pto", {
+    href: "/pto-software#workflow",
+    label: "Как в МОСТ проверяют комплект по участку трубопровода",
+  }],
+  ["panch-list-pri-priemke", {
+    href: "/handover-acceptance#workflow",
+    label: "Как в МОСТ закрывают замечание после повторного осмотра",
+  }],
+  ["resursnaya-vedomost-po-smete", {
+    href: "/estimates#workflow",
+    label: "Как в МОСТ сверить расход ресурсов и согласовать смету",
+  }],
+  ["rfi-v-stroitelstve", {
+    href: "/change-control#process-comparison",
+    label: "Пример в МОСТ — как уточнение трассы меняет смету и график",
+  }],
+  ["vhodnoy-kontrol-materialov-v-stroitelstve", {
+    href: "/incoming-control-journal#workflow",
+    label: "Как в МОСТ зафиксировать результат проверки партии",
+  }],
+  ["ispolnitelnaya-dokumentaciya-v-stroitelstve", {
+    href: "/construction-documents#workflow",
+    label: "Как в МОСТ согласовать исполнительную схему",
+  }],
 ]);
 
 const trackTemplateArticleLink = (
@@ -37,7 +75,7 @@ const trackTemplateArticleLink = (
   const link = event.target.closest("a[href]");
   if (link?.matches(".blog-material__download[download]")) {
     trackYandexEvent("blog_template_click", { article_slug: slug });
-  } else if (link?.matches(".blog-cta-link") && link.getAttribute("href") === productLink) {
+  } else if (link?.getAttribute("href") === productLink) {
     trackYandexEvent("blog_product_click", { article_slug: slug, product: productLink });
   }
 };
@@ -288,9 +326,9 @@ const BlogArticlePage = ({
   }
 
   const isPublishedArticle = !isPreview && article.status === "published" && article.is_published;
-  const productLink = isPublishedArticle ? templateArticleProducts.get(article.slug) : undefined;
-  const trackArticleClick = productLink
-    ? (event: MouseEvent<HTMLDivElement>) => trackTemplateArticleLink(event, article.slug, productLink)
+  const product = isPublishedArticle ? templateArticleProducts.get(article.slug) : undefined;
+  const trackArticleClick = product
+    ? (event: MouseEvent<HTMLDivElement>) => trackTemplateArticleLink(event, article.slug, product.href)
     : undefined;
 
   return (
@@ -361,12 +399,17 @@ const BlogArticlePage = ({
                 </div>
               ) : null}
 
-              <div
-                className="blog-content mt-8"
-                dangerouslySetInnerHTML={{ __html: article.content }}
-                onClick={trackArticleClick}
-                onAuxClick={trackArticleClick}
-              />
+              <div onClick={trackArticleClick} onAuxClick={trackArticleClick}>
+                {product?.label && (
+                  <p className="most-blog-example">
+                    <a href={product.href}>{product.label}</a>
+                  </p>
+                )}
+                <div
+                  className="blog-content mt-8"
+                  dangerouslySetInnerHTML={{ __html: article.content }}
+                />
+              </div>
 
               {article.tags?.length ? (
                 <div className="mt-8 border-t border-steel-100 pt-6">

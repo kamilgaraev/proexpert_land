@@ -377,6 +377,7 @@ export const generateWebSiteSchema = () => ({
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   '@id': `${BASE_URL}/#website`,
+  publisher: { '@id': `${BASE_URL}/#organization` },
   name: marketingCompany.brand,
   url: `${BASE_URL}/`,
   description: marketingSeo.home.description,
@@ -386,6 +387,8 @@ export const generateWebSiteSchema = () => ({
 export const generateSoftwareSchema = (includeOffers = false) => ({
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
+  '@id': `${BASE_URL}/#software`,
+  publisher: { '@id': `${BASE_URL}/#organization` },
   name: marketingCompany.brand,
   applicationCategory: 'BusinessApplication',
   operatingSystem: 'Web, Android, iOS',
@@ -442,11 +445,13 @@ export const generateCommercialPageSchema = (page: {
 }) => ({
   '@context': 'https://schema.org',
   '@type': 'Service',
+  '@id': `${page.url}#service`,
   name: page.name,
   description: page.description,
   url: page.url,
   areaServed: 'RU',
   provider: {
+    '@id': `${BASE_URL}/#organization`,
     '@type': 'Organization',
     name: marketingCompany.brand,
     url: BASE_URL,
@@ -523,9 +528,7 @@ export const generateWebPageSchema = (page: {
   description: page.description,
   url: page.url,
   isPartOf: {
-    '@type': 'WebSite',
-    name: marketingCompany.brand,
-    url: BASE_URL,
+    '@id': `${BASE_URL}/#website`,
   },
   breadcrumb: page.breadcrumbs
     ? generateBreadcrumbSchema(page.breadcrumbs)
@@ -731,7 +734,7 @@ export const buildStructuredDataGraph = ({
   if (normalizedPath === marketingPaths.home) {
     nodes.push(
       generateSoftwareSchema(),
-      webPage,
+      { ...webPage, mainEntity: { '@id': `${BASE_URL}/#software` } },
       generateFAQSchema(marketingFaqs),
     );
   } else if (normalizedPath === marketingPaths.pricing) {
@@ -739,7 +742,11 @@ export const buildStructuredDataGraph = ({
   } else if (pageKey in marketingSeoLandingPages) {
     nodes.push(
       generateBreadcrumbSchema(breadcrumbItems),
-      webPage,
+      {
+        ...webPage,
+        mainEntity: { '@id': `${normalizedCanonicalUrl}#service` },
+        about: { '@id': `${BASE_URL}/#software`, name: marketingCompany.brand, url: BASE_URL },
+      },
       ...resolveClusterStructuredData(pageKey, normalizedCanonicalUrl),
     );
   } else if (normalizedPath === marketingPaths.blog) {
